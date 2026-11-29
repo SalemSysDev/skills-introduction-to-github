@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf, stat with context %}
+{% block title %}الصندوق والورديات{% endblock %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-6">
+    {% if my_shift %}
+    <div class="card border-success"><div class="card-header d-flex bg-success-subtle">ورديتي المفتوحة #{{ my_shift.id }} — {{ my_shift.register.name }}
+      <a class="ms-auto btn btn-sm btn-success" href="{{ url_for('cash.shift', shift_id=my_shift.id) }}">التفاصيل والإغلاق</a></div>
+      <div class="card-body"><div class="row g-3">
+        <div class="col-6">{{ stat('الرصيد الافتتاحي', my_totals.opening, 'bi-box-arrow-in-down', 'gray') }}</div>
+        <div class="col-6">{{ stat('الرصيد المتوقع الآن', my_totals.expected, 'bi-safe', 'blue') }}</div>
+        <div class="col-6">{{ stat('المقبوضات النقدية', my_totals.total_in, 'bi-arrow-down-circle', 'green') }}</div>
+        <div class="col-6">{{ stat('المدفوعات النقدية', my_totals.total_out, 'bi-arrow-up-circle', 'red') }}</div>
+      </div><div class="small text-muted mt-2">مفتوحة منذ {{ my_shift.opened_at|dt }}</div></div></div>
+    {% elif current_user.has_perm('cash.operate', 'cash.manage') %}
+    <div class="card"><div class="card-header">فتح وردية جديدة</div><div class="card-body">
+      <form method="post" action="{{ url_for('cash.open_shift') }}">{{ csrf() }}
+        <div class="mb-3"><label class="form-label">الصندوق *</label><select name="register_id" class="form-select" required>
+          {% for r in registers %}<option value="{{ r.id }}" {{ 'disabled' if r.id in busy }}>{{ r.name }}{{ ' (عليه وردية مفتوحة)' if r.id in busy }}</option>{% endfor %}</select></div>
+        {% if users %}<div class="mb-3"><label class="form-label">الموظف المسؤول عن الصندوق</label><select name="user_id" class="form-select">
+          {% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == current_user.id }}>{{ u.full_name }}</option>{% endfor %}</select></div>{% endif %}
+        <div class="mb-3"><label class="form-label">الرصيد الافتتاحي (النقد الموجود فعلياً) *</label><input name="opening_balance" type="number" step="0.01" min="0" class="form-control" required value="0"></div>
+        <button class="btn btn-primary w-100"><i class="bi bi-unlock"></i> فتح الوردية</button>
+      </form></div></div>
+    {% endif %}
+  </div>
+  <div class="col-lg-6">
+    <div class="card"><div class="card-header">كيف تُحسب حالة الصندوق؟</div><div class="card-body small">
+      <p class="mb-2"><b>الرصيد المتوقع</b> = الرصيد الافتتاحي + المقبوضات النقدية − المدفوعات النقدية.</p>
+      <p class="mb-2"><b>العجز</b> = المتوقع − الفعلي (إذا كان موجباً). <b>الفائض</b> = الفعلي − المتوقع (إذا كان موجباً).</p>
+      <p class="mb-2">المقبوضات النقدية تشمل: المبيعات النقدية، الدفعات المقدمة والتحصيلات النقدية للآجل، الإيداعات. <b>البطاقة والآجل غير المحصل لا يدخلان الصندوق.</b></p>
+      <p class="mb-0">المدفوعات تشمل: المصروفات النقدية، السحوبات، الرواتب والسلف النقدية، واسترداد الفواتير الملغاة.
+        هامش التسامح الحالي: <b class="money">{{ settings('cash_tolerance')|money }}</b></p>
+    </div></div>
+  </div>
+  {% if open_shifts %}
+  <div class="col-12"><div class="card"><div class="card-header">جميع الورديات المفتوحة</div><div class="table-responsive"><table class="table table-app mb-0">
+    <thead><tr><th>#</th><th>الصندوق</th><th>المسؤول</th><th>وقت الفتح</th><th>الافتتاحي</th><th>المقبوضات</th><th>المدفوعات</th><th>المتوقع</th><th></th></tr></thead>
+    <tbody>{% for s, t in open_shifts %}<tr><td>{{ s.id }}</td><td>{{ s.register.name }}</td><td>{{ s.user.full_name }}</td><td>{{ s.opened_at|dt }}</td>
+      <td class="money">{{ t.opening|money }}</td><td class="money text-success">{{ t.total_in|money }}</td><td class="money text-danger">{{ t.total_out|money }}</td>
+      <td class="money fw-bold">{{ t.expected|money }}</td><td><a class="btn btn-sm btn-light" href="{{ url_for('cash.shift', shift_id=s.id) }}">عرض</a></td></tr>{% endfor %}</tbody></table></div></div></div>
+  {% endif %}
+</div>
+{% endblock %}

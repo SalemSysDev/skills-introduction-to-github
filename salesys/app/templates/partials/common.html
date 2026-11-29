@@ -1,0 +1,24 @@
+<div class="toast-container position-fixed top-0 start-0 p-3" id="toastWrap"></div>
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% for cat, msg in messages %}<span class="d-none" data-flash="{{ cat if cat in ['success','danger','warning','info'] else 'info' }}" data-message="{{ msg }}"></span>{% endfor %}
+{% endwith %}
+<div class="modal fade" id="confirmModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-exclamation-triangle text-warning ms-2"></i>تأكيد العملية</h5>
+        <button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <p class="confirm-message mb-2"></p>
+        <div class="reason-wrap d-none">
+          <label class="form-label" for="confirmReason">السبب <span class="text-danger">*</span></label>
+          <textarea id="confirmReason" class="form-control" rows="2"></textarea>
+          <div class="invalid-feedback">يجب كتابة سبب واضح (3 أحرف على الأقل)</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">تراجع</button>
+        <button type="button" class="btn btn-danger" id="confirmOk">تأكيد</button>
+      </div>
+    </div>
+  </div>
+</div>

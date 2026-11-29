@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf, salary_badge, empty with context %}
+{% block title %}الرواتب — {{ year }}/{{ '%02d'|format(month) }}{% endblock %}
+{% block content %}
+<div class="card mb-3"><div class="card-body d-flex flex-wrap gap-2 align-items-end">
+  <form class="d-flex gap-2 align-items-end" method="get">
+    <div><label class="form-label small mb-1">الشهر</label><select name="month" class="form-select form-select-sm">{% for m in range(1, 13) %}<option value="{{ m }}" {{ 'selected' if m == month }}>{{ m }}</option>{% endfor %}</select></div>
+    <div><label class="form-label small mb-1">السنة</label><input type="number" name="year" value="{{ year }}" class="form-control form-control-sm" style="width:100px"></div>
+    <button class="btn btn-sm btn-primary">عرض</button>
+  </form>
+  {% if current_user.has_perm('payroll.manage') %}
+  <div class="ms-auto d-flex gap-2 flex-wrap">
+    <form method="post" action="{{ url_for('payroll.generate') }}" data-confirm="إعداد/إعادة حساب كشوف رواتب {{ year }}/{{ month }} من سجلات الحضور والمكافآت والخصومات والسلف؟ (المسودات فقط، الكشوف المعتمدة لا تتغير)" data-confirm-class="btn-primary">
+      {{ csrf() }}<input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+      <button class="btn btn-sm btn-primary"><i class="bi bi-calculator"></i> إعداد / إعادة حساب الرواتب</button></form>
+    {% if salaries|selectattr('status', 'equalto', 'draft')|list %}
+    <form method="post" action="{{ url_for('payroll.approve_all') }}" data-confirm="اعتماد جميع المسودات لهذا الشهر؟ بعد الاعتماد تُقفل بيانات الحضور والبنود لهذا الشهر وتُرحّل أقساط السلف." data-confirm-class="btn-success">
+      {{ csrf() }}<input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+      <button class="btn btn-sm btn-success"><i class="bi bi-check2-all"></i> اعتماد الكل</button></form>
+    {% endif %}
+  </div>{% endif %}
+</div></div>
+<div class="alert alert-light border small mb-3"><b>معادلة الحساب:</b> صافي الراتب = الراتب الأساسي + البدلات + المكافآت − خصومات الغياب − خصومات التأخير − الخصومات الأخرى − السلف.
+  قواعد خصم الغياب والتأخير تُضبط من <a href="{{ url_for('admin.settings') }}">الإعدادات</a>.</div>
+<div class="card"><div class="table-responsive"><table class="table table-app table-hover table-sortable">
+  <thead><tr><th>الموظف</th><th>الأساسي</th><th>البدلات</th><th>المكافآت</th><th>غياب</th><th>تأخير</th><th>أخرى</th><th>السلف</th><th>الصافي</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th><th class="no-sort"></th></tr></thead>
+  <tbody>{% for s in salaries %}<tr>
+    <td><a href="{{ url_for('payroll.view', sid=s.id) }}" class="fw-semibold">{{ s.employee.full_name }}</a><div class="small text-muted">{{ s.employee.emp_no }}</div></td>
+    <td class="money">{{ s.basic_salary|money }}</td><td class="money">{{ s.allowances|money }}</td><td class="money text-success">{{ s.bonuses|money }}</td>
+    <td class="money text-danger" title="{{ s.absent_unexcused_days }} يوم">{{ s.absence_deduction|money }}</td>
+    <td class="money text-danger" title="{{ s.late_minutes }} دقيقة">{{ s.late_deduction|money }}</td>
+    <td class="money text-danger">{{ s.other_deductions|money }}</td><td class="money text-danger">{{ s.advances_deduction|money }}</td>
+    <td class="money fw-bold">{{ s.net_salary|money }}</td><td class="money">{{ s.paid_amount|money }}</td><td class="money">{{ s.remaining|money }}</td>
+    <td>{{ salary_badge(s.status) }}</td>
+    <td class="text-nowrap"><a href="{{ url_for('payroll.view', sid=s.id) }}" class="btn btn-sm btn-light"><i class="bi bi-eye"></i></a>
+      <a href="{{ url_for('payroll.pdf', sid=s.id) }}" target="_blank" class="btn btn-sm btn-light"><i class="bi bi-file-pdf"></i></a></td></tr>
+  {% else %}{{ empty(13, 'لم يتم إعداد رواتب هذا الشهر بعد. اضغط «إعداد الرواتب».') }}{% endfor %}</tbody>
+  {% if salaries %}<tfoot><tr><td>الإجمالي ({{ salaries|length }})</td>
+    {% for k in ['basic_salary','allowances','bonuses','absence_deduction','late_deduction','other_deductions','advances_deduction','net_salary','paid_amount','remaining'] %}<td class="money">{{ totals[k]|money }}</td>{% endfor %}<td colspan="2"></td></tr></tfoot>{% endif %}
+</table></div></div>
+{% endblock %}

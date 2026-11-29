@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf, token, sale_status, pay_badge with context %}
+{% block title %}الفاتورة {{ sale.invoice_no }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a href="{{ url_for('sales.index') }}" class="btn btn-light btn-sm"><i class="bi bi-arrow-right"></i> الفواتير</a>
+  <a href="{{ url_for('sales.print_invoice', sale_id=sale.id) }}" target="_blank" class="btn btn-sm btn-outline-primary"><i class="bi bi-printer"></i> طباعة</a>
+  <a href="{{ url_for('sales.pdf', sale_id=sale.id) }}" target="_blank" class="btn btn-sm btn-outline-secondary"><i class="bi bi-file-pdf"></i> PDF</a>
+  {% if sale.status == 'completed' %}
+    {% if current_user.has_perm('sales.edit') %}<a href="{{ url_for('sales.pos', edit=sale.id) }}" class="btn btn-sm btn-outline-warning"><i class="bi bi-pencil-square"></i> تعديل</a>{% endif %}
+    {% if current_user.has_perm('sales.cancel') %}
+    <form method="post" action="{{ url_for('sales.cancel', sale_id=sale.id) }}" data-confirm="إلغاء الفاتورة {{ sale.invoice_no }}؟ ستُرجع الكميات للمخزون ويُسجّل قيد عكسي لأي نقدية محصّلة." data-reason="سبب الإلغاء">
+      {{ csrf() }}<button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-octagon"></i> إلغاء الفاتورة</button></form>
+    {% endif %}
+  {% endif %}
+</div>
+{% if sale.status == 'cancelled' %}
+<div class="alert alert-danger"><b>فاتورة ملغاة</b> بتاريخ {{ sale.cancelled_at|dt }} بواسطة {{ sale.cancelled_by.full_name if sale.cancelled_by else '' }} — السبب: {{ sale.cancel_reason }}
+  {% if replaced_by %}<br>تم استبدالها بالفاتورة <a href="{{ url_for('sales.view', sale_id=replaced_by.id) }}">{{ replaced_by.invoice_no }}</a>{% endif %}</div>
+{% endif %}
+{% if sale.replaces %}<div class="alert alert-info">هذه الفاتورة بديلة عن الفاتورة <a href="{{ url_for('sales.view', sale_id=sale.replaces.id) }}">{{ sale.replaces.invoice_no }}</a></div>{% endif %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card mb-3"><div class="card-header">بنود الفاتورة</div>
+      <div class="table-responsive"><table class="table table-app">
+        <thead><tr><th>#</th><th>المنتج</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th>{% if current_user.has_perm('reports.financial', 'dashboard.admin') %}<th>التكلفة</th>{% endif %}</tr></thead>
+        <tbody>{% for it in sale.items %}<tr><td>{{ loop.index }}</td><td>{{ it.product_name }}</td><td>{{ it.quantity }}</td>
+          <td class="money">{{ it.unit_price|money }}</td><td class="money fw-semibold">{{ it.line_total|money }}</td>
+          {% if current_user.has_perm('reports.financial', 'dashboard.admin') %}<td class="money text-muted">{{ (it.unit_cost * it.quantity)|money }}</td>{% endif %}</tr>{% endfor %}</tbody>
+        <tfoot>
+          <tr><td colspan="4">المجموع</td><td class="money">{{ sale.subtotal|money }}</td>{% if current_user.has_perm('reports.financial', 'dashboard.admin') %}<td class="money">{{ sale.cost_total|money }}</td>{% endif %}</tr>
+          {% if sale.discount_amount %}<tr><td colspan="4">الخصم {% if sale.discount_type == 'percent' %}({{ sale.discount_value }}%){% endif %}</td><td class="money text-danger">-{{ sale.discount_amount|money }}</td></tr>{% endif %}
+          {% if sale.tax_amount %}<tr><td colspan="4">الضريبة ({{ sale.tax_rate }}%)</td><td class="money">{{ sale.tax_amount|money }}</td></tr>{% endif %}
+          <tr class="fs-5"><td colspan="4">الصافي</td><td class="money">{{ sale.total|money }}</td></tr>
+        </tfoot></table></div></div>
+    {% if sale.payments %}
+    <div class="card"><div class="card-header">التحصيلات</div><div class="table-responsive"><table class="table table-app mb-0">
+      <thead><tr><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>المستخدم</th><th>الحالة</th><th>ملاحظة</th></tr></thead>
+      <tbody>{% for p in sale.payments %}<tr><td>{{ p.created_at|dt }}</td><td class="money">{{ p.amount|money }}</td><td>{{ 'نقدي' if p.method == 'cash' else 'بطاقة' }}</td>
+        <td>{{ p.user.full_name if p.user else '' }}</td><td>{{ 'معكوس' if p.status == 'reversed' else 'فعّال' }}</td><td>{{ p.note or '' }}</td></tr>{% endfor %}</tbody></table></div></div>
+    {% endif %}
+  </div>
+  <div class="col-lg-4">
+    <div class="card mb-3"><table class="table kv-table mb-0">
+      <tr><th>رقم الفاتورة</th><td class="fw-bold">{{ sale.invoice_no }}</td></tr>
+      <tr><th>التاريخ</th><td>{{ sale.sale_date|dt }}</td></tr>
+      <tr><th>البائع</th><td>{{ sale.user.full_name }}</td></tr>
+      <tr><th>العميل</th><td>{% if sale.customer %}<a href="{{ url_for('customers.detail', cid=sale.customer.id) }}">{{ sale.customer.name }}</a>{% else %}عميل نقدي{% endif %}</td></tr>
+      <tr><th>طريقة الدفع</th><td>{{ pay_badge(sale.payment_method) }}</td></tr>
+      <tr><th>الوردية</th><td>{% if sale.shift_id %}<a href="{{ url_for('cash.shift', shift_id=sale.shift_id) }}">#{{ sale.shift_id }}</a>{% else %}—{% endif %}</td></tr>
+      <tr><th>المدفوع</th><td class="money">{{ sale.paid_amount|money }}</td></tr>
+      <tr><th>المتبقي</th><td class="money fw-bold {{ 'text-warning' if sale.due_amount }}">{{ sale.due_amount|money }}</td></tr>
+      <tr><th>الحالة</th><td>{{ sale_status(sale) }}</td></tr>
+      {% if sale.notes %}<tr><th>ملاحظات</th><td>{{ sale.notes }}</td></tr>{% endif %}
+    </table></div>
+    {% if sale.status == 'completed' and sale.due_amount > 0 and current_user.has_perm('customers.collect') %}
+    <div class="card"><div class="card-header">تحصيل دفعة</div><div class="card-body">
+      <form method="post" action="{{ url_for('sales.collect', sale_id=sale.id) }}">{{ csrf() }}{{ token() }}
+        <div class="mb-2"><label class="form-label">المبلغ</label><input name="amount" type="number" step="0.01" min="0.01" max="{{ sale.due_amount }}" value="{{ sale.due_amount }}" class="form-control" required></div>
+        <div class="mb-2"><label class="form-label">الطريقة</label><select name="method" class="form-select"><option value="cash">نقدي (يدخل الصندوق)</option><option value="card">بطاقة</option></select></div>
+        <div class="mb-3"><input name="note" class="form-control" placeholder="ملاحظة"></div>
+        <button class="btn btn-success w-100"><i class="bi bi-cash"></i> تسجيل التحصيل</button>
+      </form></div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

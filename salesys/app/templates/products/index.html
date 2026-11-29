@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import pager, empty, csrf, stat with context %}
+{% block title %}المنتجات والمخزون{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-md-4">{{ stat('قيمة المخزون (التكلفة)', inv_cost, 'bi-box-seam', 'blue') }}</div>
+  <div class="col-md-4">{{ stat('القيمة البيعية للمخزون', inv_retail, 'bi-tag', 'green', 'ربح متوقع ' ~ ((inv_retail - inv_cost)|money)) }}</div>
+  <div class="col-md-4"><a href="{{ url_for('products.index', status='low') }}" class="text-decoration-none text-reset">{{ stat('منتجات منخفضة المخزون', low_count, 'bi-exclamation-triangle', 'red', 'اضغط للعرض', money=False) }}</a></div>
+</div>
+<div class="card">
+  <div class="card-header">
+    <form class="filter-bar" method="get">
+      <div><label class="form-label small mb-1">بحث</label><input name="q" value="{{ request.args.q or '' }}" class="form-control form-control-sm" placeholder="الاسم، الرمز، الباركود"></div>
+      <div><label class="form-label small mb-1">التصنيف</label><select name="category" class="form-select form-select-sm"><option value="">الكل</option>
+        {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if request.args.category == c.id|string }}>{{ c.name }}</option>{% endfor %}</select></div>
+      <div><label class="form-label small mb-1">الحالة</label><select name="status" class="form-select form-select-sm">
+        {% for k, v in [('active','نشط'),('low','مخزون منخفض'),('inactive','موقوف'),('all','الكل')] %}<option value="{{ k }}" {{ 'selected' if request.args.get('status','active') == k }}>{{ v }}</option>{% endfor %}</select></div>
+      <div><label class="form-label small mb-1">الترتيب</label><select name="sort" class="form-select form-select-sm">
+        {% for k, v in [('name','الاسم'),('qty','الكمية'),('price','السعر'),('sku','الرمز')] %}<option value="{{ k }}" {{ 'selected' if request.args.sort == k }}>{{ v }}</option>{% endfor %}</select></div>
+      <button class="btn btn-sm btn-primary"><i class="bi bi-funnel"></i> تصفية</button>
+      {% if current_user.has_perm('products.manage') %}
+      <button type="button" class="btn btn-sm btn-success ms-auto" data-bs-toggle="modal" data-bs-target="#productModal" data-title="إضافة منتج"><i class="bi bi-plus-lg"></i> منتج جديد</button>
+      {% endif %}
+    </form>
+  </div>
+  <div class="table-responsive"><table class="table table-app table-hover table-sortable">
+    <thead><tr><th>الرمز</th><th>المنتج</th><th>التصنيف</th><th>سعر الشراء</th><th>سعر البيع</th><th>الكمية</th><th>قيمة المخزون</th><th>الحالة</th><th class="no-sort"></th></tr></thead>
+    <tbody>
+    {% for p in page.items %}
+      <tr class="{{ 'table-danger' if p.is_low_stock and p.is_active }}">
+        <td class="text-muted">{{ p.sku }}</td>
+        <td><a href="{{ url_for('products.detail', pid=p.id) }}" class="fw-semibold">{{ p.name }}</a>{% if p.barcode %}<div class="small text-muted">{{ p.barcode }}</div>{% endif %}</td>
+        <td>{{ p.category.name if p.category else '—' }}</td>
+        <td class="money">{{ p.cost_price|money }}</td><td class="money fw-semibold">{{ p.sale_price|money }}</td>
+        <td data-sort="{{ p.quantity }}"><span class="badge {{ 'badge-soft-danger' if p.is_low_stock else 'badge-soft-success' }} fs-6">{{ p.quantity }}</span> <small class="text-muted">{{ p.unit }}</small></td>
+        <td class="money">{{ (p.cost_price * p.quantity)|money }}</td>
+        <td>{% if not p.is_active %}<span class="badge badge-soft-secondary">موقوف</span>{% elif p.is_low_stock %}<span class="badge badge-soft-danger">منخفض</span>{% else %}<span class="badge badge-soft-success">متوفر</span>{% endif %}</td>
+        <td class="text-nowrap text-end">
+          {% if current_user.has_perm('inventory.adjust') %}
+          <button class="btn btn-sm btn-outline-secondary" title="حركة مخزون" data-bs-toggle="modal" data-bs-target="#stockModal"
+            data-action="{{ url_for('products.adjust', pid=p.id) }}" data-name="{{ p.name }}" data-qty="{{ p.quantity }}"><i class="bi bi-arrow-left-right"></i></button>
+          {% endif %}
+          {% if current_user.has_perm('products.manage') %}
+          <button class="btn btn-sm btn-outline-primary" title="تعديل" data-bs-toggle="modal" data-bs-target="#productModal" data-title="تعديل منتج"
+            data-fill='{{ {"id": p.id, "name": p.name, "sku": p.sku, "barcode": p.barcode or "", "category_id": p.category_id or "", "unit": p.unit, "cost_price": p.cost_price|string, "sale_price": p.sale_price|string, "min_stock": p.min_stock, "is_active": 1 if p.is_active else 0}|tojson|forceescape }}'><i class="bi bi-pencil"></i></button>
+          <form method="post" action="{{ url_for('products.delete', pid=p.id) }}" class="d-inline" data-confirm="حذف المنتج «{{ p.name }}»؟ إذا كان له سجل مبيعات سيتم إيقافه بدلاً من حذفه.">
+            {{ csrf() }}<button class="btn btn-sm btn-outline-danger" title="حذف"><i class="bi bi-trash"></i></button></form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}{{ empty(9, 'لا توجد منتجات مطابقة') }}{% endfor %}
+    </tbody></table></div>
+  {{ pager(page, 'products.index') }}
+</div>
+{% include "products/_modals.html" %}
+{% endblock %}

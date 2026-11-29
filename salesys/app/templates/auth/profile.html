@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}الملف الشخصي{% endblock %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card"><div class="card-header">بيانات الحساب</div>
+      <table class="table kv-table mb-0">
+        <tr><th>الاسم</th><td>{{ current_user.full_name }}</td></tr>
+        <tr><th>اسم المستخدم</th><td>{{ current_user.username }}</td></tr>
+        <tr><th>الدور</th><td>{{ current_user.role.name }}</td></tr>
+        <tr><th>الموظف المرتبط</th><td>{{ current_user.employee.full_name if current_user.employee else '—' }}</td></tr>
+        <tr><th>آخر دخول</th><td>{{ current_user.last_login_at|dt }}</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card"><div class="card-header">تغيير كلمة المرور</div>
+      <div class="card-body">
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3"><label class="form-label">كلمة المرور الحالية</label><input type="password" name="current_password" class="form-control" required></div>
+          <div class="row g-3 mb-3">
+            <div class="col-md-6"><label class="form-label">كلمة المرور الجديدة</label><input type="password" name="new_password" minlength="6" class="form-control" required></div>
+            <div class="col-md-6"><label class="form-label">تأكيد كلمة المرور</label><input type="password" name="confirm_password" minlength="6" class="form-control" required></div>
+          </div>
+          <button class="btn btn-primary">حفظ</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

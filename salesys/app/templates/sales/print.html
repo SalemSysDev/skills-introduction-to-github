@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>{{ sale.invoice_no }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+<style>
+  body{background:#fff;font-family:Cairo,Tahoma,sans-serif;font-size:13px;color:#111;margin:0}
+  .inv{max-width:80mm;margin:0 auto;padding:8px}
+  .inv.a4{max-width:190mm}
+  h2,h3{margin:4px 0;text-align:center} .c{text-align:center} .muted{color:#555;font-size:11px}
+  table{width:100%;border-collapse:collapse;margin:6px 0} td,th{padding:3px 2px;border-bottom:1px dashed #bbb;text-align:right}
+  th{border-bottom:1px solid #333} .num{direction:ltr;text-align:left} .tot td{font-weight:700;font-size:15px;border-top:1px solid #333}
+  .tools{text-align:center;margin:10px} .tools button{padding:6px 16px;margin:2px;font-family:inherit}
+  .void{color:#b42318;border:2px solid #b42318;padding:4px;text-align:center;font-weight:700;margin:6px 0}
+  @media print{.tools{display:none}}
+</style></head>
+<body>
+<div class="tools"><button onclick="window.print()">🖨 طباعة</button>
+  <button onclick="document.querySelector('.inv').classList.toggle('a4')">تبديل المقاس (إيصال / A4)</button></div>
+<div class="inv">
+  <h3>{{ settings('company_name') }}</h3>
+  <div class="c muted">{{ settings('company_address') }} {{ settings('company_phone') }}</div>
+  {% if settings('company_tax_no') %}<div class="c muted">الرقم الضريبي: {{ settings('company_tax_no') }}</div>{% endif %}
+  <h2 style="font-size:15px">{{ 'فاتورة ضريبية مبسطة' if sale.tax_amount > 0 else 'فاتورة مبيعات' }}</h2>
+  {% if sale.status == 'cancelled' %}<div class="void">فاتورة ملغاة</div>{% endif %}
+  <div>رقم الفاتورة: <b>{{ sale.invoice_no }}</b></div>
+  <div>التاريخ: {{ sale.sale_date|dt }}</div>
+  <div>البائع: {{ sale.user.full_name }}</div>
+  {% if sale.customer %}<div>العميل: {{ sale.customer.name }}</div>{% endif %}
+  <div>الدفع: {{ sale.payment_label }}</div>
+  <table><thead><tr><th>الصنف</th><th>كمية</th><th>سعر</th><th class="num">إجمالي</th></tr></thead>
+    <tbody>{% for it in sale.items %}<tr><td>{{ it.product_name }}</td><td>{{ it.quantity }}</td><td class="num">{{ it.unit_price|money }}</td><td class="num">{{ it.line_total|money }}</td></tr>{% endfor %}</tbody></table>
+  <table>
+    <tr><td>المجموع</td><td class="num">{{ sale.subtotal|money }}</td></tr>
+    {% if sale.discount_amount %}<tr><td>الخصم</td><td class="num">-{{ sale.discount_amount|money }}</td></tr>{% endif %}
+    {% if sale.tax_amount %}<tr><td>الضريبة {{ sale.tax_rate }}%</td><td class="num">{{ sale.tax_amount|money }}</td></tr>{% endif %}
+    <tr class="tot"><td>الإجمالي ({{ settings('currency') }})</td><td class="num">{{ sale.total|money }}</td></tr>
+    {% if sale.payment_method == 'credit' %}<tr><td>المدفوع</td><td class="num">{{ sale.paid_amount|money }}</td></tr><tr><td>المتبقي</td><td class="num">{{ sale.due_amount|money }}</td></tr>{% endif %}
+  </table>
+  <div class="c muted" style="margin-top:8px">{{ settings('invoice_footer') }}</div>
+</div>
+<script>if (location.search.includes("auto=1")) window.print();</script>
+</body></html>

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import pager, empty, balance_badge with context %}
+{% block title %}سجل الورديات{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header"><form class="filter-bar" method="get">
+    <div><label class="form-label small mb-1">من</label><input type="date" name="from" value="{{ request.args.get('from','') }}" class="form-control form-control-sm"></div>
+    <div><label class="form-label small mb-1">إلى</label><input type="date" name="to" value="{{ request.args.to or '' }}" class="form-control form-control-sm"></div>
+    {% if current_user.has_perm('cash.view_all', 'cash.manage') %}
+    <div><label class="form-label small mb-1">المسؤول</label><select name="user" class="form-select form-select-sm"><option value="">الكل</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if request.args.user == u.id|string }}>{{ u.full_name }}</option>{% endfor %}</select></div>
+    <div><label class="form-label small mb-1">الصندوق</label><select name="register" class="form-select form-select-sm"><option value="">الكل</option>{% for r in registers %}<option value="{{ r.id }}" {{ 'selected' if request.args.register == r.id|string }}>{{ r.name }}</option>{% endfor %}</select></div>
+    {% endif %}
+    <div><label class="form-label small mb-1">الحالة</label><select name="balance" class="form-select form-select-sm"><option value="">الكل</option>{% for k, v in BALANCE_STATUS_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if request.args.balance == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <button class="btn btn-sm btn-primary">بحث</button></form></div>
+  <div class="table-responsive"><table class="table table-app table-hover table-sortable">
+    <thead><tr><th>#</th><th>الصندوق</th><th>المسؤول</th><th>الفتح</th><th>الإغلاق</th><th>الافتتاحي</th><th>المتوقع</th><th>الفعلي</th><th>العجز</th><th>الفائض</th><th>الحالة</th></tr></thead>
+    <tbody>{% for s in page.items %}<tr><td><a href="{{ url_for('cash.shift', shift_id=s.id) }}">{{ s.id }}</a></td><td>{{ s.register.name }}</td><td>{{ s.user.full_name }}</td>
+      <td>{{ s.opened_at|dt }}</td><td>{{ s.closed_at|dt }}</td><td class="money">{{ s.opening_balance|money }}</td>
+      <td class="money">{{ s.expected_balance|money if s.expected_balance is not none else '—' }}</td><td class="money">{{ s.actual_balance|money if s.actual_balance is not none else '—' }}</td>
+      <td class="money text-danger">{{ s.shortage|money if s.shortage else '' }}</td><td class="money text-warning">{{ s.surplus|money if s.surplus else '' }}</td>
+      <td>{{ balance_badge(s.balance_status) }}</td></tr>
+    {% else %}{{ empty(11) }}{% endfor %}</tbody></table></div>
+  {{ pager(page, 'cash.shifts') }}
+</div>
+{% endblock %}

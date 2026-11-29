@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import pager, empty with context %}
+{% block title %}سجل التدقيق{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header"><form class="filter-bar" method="get">
+    <div><label class="form-label small mb-1">بحث</label><input name="q" value="{{ request.args.q or '' }}" class="form-control form-control-sm"></div>
+    <div><label class="form-label small mb-1">من</label><input type="date" name="from" value="{{ request.args.get('from','') }}" class="form-control form-control-sm"></div>
+    <div><label class="form-label small mb-1">إلى</label><input type="date" name="to" value="{{ request.args.to or '' }}" class="form-control form-control-sm"></div>
+    <div><label class="form-label small mb-1">المستخدم</label><select name="user" class="form-select form-select-sm"><option value="">الكل</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if request.args.user == u.id|string }}>{{ u.full_name }}</option>{% endfor %}</select></div>
+    <div><label class="form-label small mb-1">العملية</label><select name="action" class="form-select form-select-sm"><option value="">الكل</option>{% for k, v in labels.items() %}<option value="{{ k }}" {{ 'selected' if request.args.action == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <button class="btn btn-sm btn-primary">بحث</button></form></div>
+  <div class="table-responsive"><table class="table table-app table-sm">
+    <thead><tr><th>#</th><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>الوصف</th><th>IP</th><th></th></tr></thead>
+    <tbody>{% for a in page.items %}<tr><td>{{ a.id }}</td><td class="text-nowrap">{{ a.created_at|dt('%Y-%m-%d %H:%M:%S') }}</td><td>{{ a.user.full_name if a.user else '—' }}</td>
+      <td><span class="badge badge-soft-{{ 'danger' if 'cancel' in a.action or 'failed' in a.action or 'reversal' in a.action else 'info' }}">{{ labels.get(a.action, a.action) }}</span></td>
+      <td>{{ a.description or '' }}</td><td class="small text-muted">{{ a.ip_address or '' }}</td>
+      <td>{% if a.details %}<button class="btn btn-sm btn-link p-0" type="button" data-bs-toggle="collapse" data-bs-target="#d{{ a.id }}">التفاصيل</button>{% endif %}</td></tr>
+      {% if a.details %}<tr class="collapse" id="d{{ a.id }}"><td colspan="7"><pre class="small mb-0 bg-light p-2 rounded" dir="ltr" style="white-space:pre-wrap">{{ json.dumps(json.loads(a.details), ensure_ascii=False, indent=2) }}</pre></td></tr>{% endif %}
+    {% else %}{{ empty(7) }}{% endfor %}</tbody></table></div>
+  {{ pager(page, 'admin.audit_log') }}
+</div>
+{% endblock %}

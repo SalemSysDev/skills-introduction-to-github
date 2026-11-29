@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import stat, sale_status, pay_badge, salary_badge, empty, date_filter with context %}
+{% block title %}{{ emp.full_name }}{% endblock %}
+{% block content %}
+<div class="d-flex gap-2 mb-3 flex-wrap">
+  <a href="{{ url_for('employees.index') }}" class="btn btn-light btn-sm"><i class="bi bi-arrow-right"></i> الموظفون</a>
+  {% if current_user.has_perm('employees.manage') %}<button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#employeeModal" data-title="تعديل بيانات الموظف"
+    data-fill='{{ {"id": emp.id, "emp_no": emp.emp_no, "full_name": emp.full_name, "phone": emp.phone or "", "national_id": emp.national_id or "", "job_title": emp.job_title, "hire_date": emp.hire_date.isoformat(), "basic_salary": emp.basic_salary|string, "allowances": emp.allowances|string, "status": emp.status, "notes": emp.notes or ""}|tojson|forceescape }}'><i class="bi bi-pencil"></i> تعديل</button>{% endif %}
+  {% if current_user.has_perm('attendance.view') %}<a href="{{ url_for('attendance.monthly', emp_id=emp.id) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-calendar-check"></i> تقرير الحضور الشهري</a>{% endif %}
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-4"><div class="card h-100"><table class="table kv-table mb-0">
+    <tr><th>الرقم الوظيفي</th><td>{{ emp.emp_no }}</td></tr><tr><th>الاسم</th><td class="fw-bold">{{ emp.full_name }}</td></tr>
+    <tr><th>الوظيفة</th><td>{{ emp.job_title }}</td></tr><tr><th>الهاتف</th><td>{{ emp.phone or '—' }}</td></tr>
+    <tr><th>رقم الهوية</th><td>{{ emp.national_id or '—' }}</td></tr><tr><th>تاريخ التعيين</th><td>{{ emp.hire_date|dt }}</td></tr>
+    {% if can_pay %}<tr><th>الراتب الأساسي</th><td class="money">{{ emp.basic_salary|money }}</td></tr><tr><th>البدلات الثابتة</th><td class="money">{{ emp.allowances|money }}</td></tr>{% endif %}
+    <tr><th>حساب الدخول</th><td>{{ emp.user.username ~ ' (' ~ emp.user.role.name ~ ')' if emp.user else 'غير مرتبط' }}</td></tr>
+    <tr><th>الحالة</th><td>{{ emp.status_label }}</td></tr>
+  </table></div></div>
+  <div class="col-lg-8"><div class="row g-3">
+    {% if sales_kpis %}
+    <div class="col-md-6">{{ stat('المبيعات (الفترة)', sales_kpis.total, 'bi-graph-up', 'blue', sales_kpis.count ~ ' فاتورة') }}</div>
+    <div class="col-md-6">{{ stat('مجمل الربح من مبيعاته', sales_kpis.gross_profit, 'bi-piggy-bank', 'green') }}</div>
+    {% endif %}
+    <div class="col-md-3 col-6">{{ stat('حضور (الشهر)', att.present_days, 'bi-check2', 'green', money=False) }}</div>
+    <div class="col-md-3 col-6">{{ stat('تأخير', att.late_count, 'bi-alarm', 'amber', att.late_minutes ~ ' دقيقة', money=False) }}</div>
+    <div class="col-md-3 col-6">{{ stat('غياب', att.absent_unexcused + att.absent_excused, 'bi-x-circle', 'red', 'بدون عذر ' ~ att.absent_unexcused, money=False) }}</div>
+    <div class="col-md-3 col-6">{{ stat('إجازات', att.leave, 'bi-umbrella', 'gray', money=False) }}</div>
+    <div class="col-12"><form class="filter-bar card p-2" method="get">{{ date_filter(d_from, d_to) }}<button class="btn btn-sm btn-primary">تحديث فترة المبيعات</button></form></div>
+  </div></div>
+</div>
+
+<ul class="nav nav-tabs" role="tablist">
+  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tSales">سجل المبيعات</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tAtt">الحضور (الشهر الحالي)</button></li>
+  {% if can_pay %}
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tSal">الرواتب والمدفوعات</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tAdj">المكافآت والخصومات</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tAdv">السلف</button></li>
+  {% endif %}
+</ul>
+<div class="tab-content card border-top-0 rounded-top-0">
+  <div class="tab-pane fade show active" id="tSales"><div class="table-responsive"><table class="table table-app mb-0">
+    <thead><tr><th>الفاتورة</th><th>التاريخ</th><th>الدفع</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
+    <tbody>{% for s in recent_sales %}<tr><td><a href="{{ url_for('sales.view', sale_id=s.id) }}">{{ s.invoice_no }}</a></td><td>{{ s.sale_date|dt }}</td><td>{{ pay_badge(s.payment_method) }}</td><td class="money">{{ s.total|money }}</td><td>{{ sale_status(s) }}</td></tr>
+    {% else %}{{ empty(5) }}{% endfor %}</tbody></table></div></div>
+  <div class="tab-pane fade" id="tAtt">{% include "attendance/_records.html" %}</div>
+  {% if can_pay %}
+  <div class="tab-pane fade" id="tSal"><div class="table-responsive"><table class="table table-app mb-0">
+    <thead><tr><th>الشهر</th><th>الإجمالي</th><th>الخصومات</th><th>الصافي</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th><th></th></tr></thead>
+    <tbody>{% for s in salaries %}<tr><td>{{ s.period_label }}</td><td class="money">{{ s.gross|money }}</td><td class="money text-danger">{{ s.total_deductions|money }}</td>
+      <td class="money fw-bold">{{ s.net_salary|money }}</td><td class="money">{{ s.paid_amount|money }}</td><td class="money">{{ s.remaining|money }}</td><td>{{ salary_badge(s.status) }}</td>
+      <td><a href="{{ url_for('payroll.view', sid=s.id) }}" class="btn btn-sm btn-light">عرض</a></td></tr>
+      {% for p in s.payments %}<tr class="small text-muted"><td></td><td colspan="7">↳ دفعة {{ p.amount|money }} بتاريخ {{ p.paid_at|dt }} ({{ 'نقدي' if p.method == 'cash' else 'تحويل بنكي' }}) بواسطة {{ p.paid_by.full_name if p.paid_by else '' }}</td></tr>{% endfor %}
+    {% else %}{{ empty(8) }}{% endfor %}</tbody></table></div></div>
+  <div class="tab-pane fade" id="tAdj"><div class="table-responsive"><table class="table table-app mb-0">
+    <thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>السبب</th><th>الحالة</th></tr></thead>
+    <tbody>{% for b in bonuses %}<tr><td>{{ b.bonus_date|dt }}</td><td><span class="badge badge-soft-success">{{ 'مكافأة' if b.bonus_type == 'bonus' else 'بدل' }}</span></td><td class="money text-success">+{{ b.amount|money }}</td><td>{{ b.reason }}</td><td>{{ 'ملغى' if b.status != 'active' else 'فعّال' }}</td></tr>{% endfor %}
+      {% for d in deductions %}<tr><td>{{ d.deduction_date|dt }}</td><td><span class="badge badge-soft-danger">خصم إداري</span></td><td class="money text-danger">-{{ d.amount|money }}</td><td>{{ d.reason }}</td><td>{{ 'ملغى' if d.status != 'active' else 'فعّال' }}</td></tr>{% endfor %}
+      {% if not bonuses and not deductions %}{{ empty(5) }}{% endif %}</tbody></table></div></div>
+  <div class="tab-pane fade" id="tAdv"><div class="table-responsive"><table class="table table-app mb-0">
+    <thead><tr><th>التاريخ</th><th>المبلغ</th><th>القسط الشهري</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th></tr></thead>
+    <tbody>{% for a in advances %}<tr><td>{{ a.advance_date|dt }}</td><td class="money">{{ a.amount|money }}</td><td class="money">{{ a.monthly_installment|money }}</td>
+      <td class="money">{{ a.repaid_amount|money }}</td><td class="money fw-bold">{{ a.remaining|money }}</td><td>{{ {'active':'نشطة','settled':'مسددة','cancelled':'ملغاة'}[a.status] }}</td></tr>
+    {% else %}{{ empty(6) }}{% endfor %}</tbody></table></div></div>
+  {% endif %}
+</div>
+{% if current_user.has_perm('employees.manage') %}{% include "employees/_modal.html" %}{% endif %}
+{% endblock %}

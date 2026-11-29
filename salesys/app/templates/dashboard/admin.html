@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import stat, sale_status, pay_badge with context %}
+{% block title %}لوحة تحكم المدير{% endblock %}
+{% block content %}
+{% set cur = settings('currency') %}
+{% macro change(v) -%}
+  {%- if v is none %}<span class="text-muted">لا توجد فترة سابقة للمقارنة</span>
+  {%- elif v >= 0 %}<span class="text-success"><i class="bi bi-arrow-up-short"></i>{{ v }}%</span> عن الفترة السابقة
+  {%- else %}<span class="text-danger"><i class="bi bi-arrow-down-short"></i>{{ v|abs }}%</span> عن الفترة السابقة{% endif -%}
+{%- endmacro %}
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3">{{ stat('مبيعات اليوم', k_today.total, 'bi-calendar-day', 'blue', k_today.count ~ ' فاتورة') }}</div>
+  <div class="col-6 col-xl-3">{{ stat('مبيعات الشهر', k_month.total, 'bi-calendar-month', 'teal', change(compare.total_change)) }}</div>
+  <div class="col-6 col-xl-3">{{ stat('مبيعات السنة', k_year.total, 'bi-calendar3', 'purple', k_year.count ~ ' فاتورة') }}</div>
+  <div class="col-6 col-xl-3">{{ stat('عدد عمليات البيع (الشهر)', k_month.count, 'bi-receipt', 'gray', 'متوسط الفاتورة ' ~ (k_month.avg|money), money=False) }}</div>
+
+  <div class="col-6 col-xl-3">{{ stat('إجمالي الإيرادات (الشهر)', k_month.revenue, 'bi-graph-up', 'green', 'بعد استبعاد الضريبة') }}</div>
+  <div class="col-6 col-xl-3">{{ stat('إجمالي المصروفات (الشهر)', pl.expenses + pl.salaries, 'bi-wallet2', 'red', 'تشغيلية ' ~ (pl.expenses|money) ~ ' + رواتب ' ~ (pl.salaries|money)) }}</div>
+  <div class="col-6 col-xl-3">{{ stat('صافي الأرباح (الشهر)', pl.net_profit, 'bi-piggy-bank', 'green' if pl.net_profit >= 0 else 'red', 'مجمل الربح ' ~ (pl.sales.gross_profit|money)) }}</div>
+  <div class="col-6 col-xl-3">{{ stat('المقبوضات النقدية (الشهر)', cash_month, 'bi-cash-stack', 'teal', 'اليوم: ' ~ (cash_today|money)) }}</div>
+
+  <div class="col-6 col-xl-3">{{ stat('مبيعات آجلة غير محصلة', total_due, 'bi-hourglass-split', 'amber', 'آجل هذا الشهر: ' ~ (k_month.credit|money)) }}</div>
+  <div class="col-6 col-xl-3">{{ stat('عدد الموظفين', employees_count, 'bi-people', 'blue', 'حاضر اليوم ' ~ att.present ~ ' • غائب ' ~ att.absent ~ ' • لم يُسجل ' ~ att.not_recorded, money=False) }}</div>
+  <div class="col-6 col-xl-3">{{ stat('إجمالي الرواتب (الشهر)', payroll.net, 'bi-cash-coin', 'purple', 'شامل المسودات • المدفوع ' ~ (payroll.paid|money)) }}</div>
+  <div class="col-6 col-xl-3">{{ stat('إجمالي الخصومات (الشهر)', payroll.deductions, 'bi-dash-circle', 'red', 'غياب + تأخير + إدارية • السلف ' ~ (payroll.advances|money)) }}</div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-4">
+    <div class="card h-100"><div class="card-body d-flex align-items-center gap-3">
+      <div class="flex-grow-1"><div class="text-muted small">العجز المالي (الشهر)</div><div class="fs-4 fw-bold text-danger money">{{ ss.shortage|money }}</div></div>
+      <div class="flex-grow-1"><div class="text-muted small">الفائض المالي (الشهر)</div><div class="fs-4 fw-bold text-warning money">{{ ss.surplus|money }}</div></div>
+      <div class="text-muted small">{{ ss.count }} وردية مغلقة</div>
+    </div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100"><div class="card-body">
+      <div class="text-muted small">قيمة المخزون (بسعر التكلفة)</div><div class="fs-4 fw-bold money">{{ inv_cost|money }}</div>
+      <div class="small text-muted">القيمة البيعية: <span class="money">{{ inv_retail|money }}</span></div>
+    </div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100"><div class="card-body">
+      <div class="text-muted small mb-1">طرق الدفع (الشهر)</div>
+      <div class="d-flex justify-content-between"><span>نقدي</span><span class="money fw-semibold">{{ k_month.cash|money }}</span></div>
+      <div class="d-flex justify-content-between"><span>بطاقة</span><span class="money fw-semibold">{{ k_month.card|money }}</span></div>
+      <div class="d-flex justify-content-between"><span>آجل</span><span class="money fw-semibold">{{ k_month.credit|money }}</span></div>
+    </div></div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-xl-8">
+    <div class="card h-100">
+      <div class="card-header d-flex align-items-center">
+        <span>أداء المبيعات مقارنة بالفترة السابقة</span>
+        <select class="form-select form-select-sm w-auto ms-auto" id="chartDays">
+          <option value="7">7 أيام</option><option value="30" selected>30 يوماً</option><option value="90">90 يوماً</option>
+        </select>
+      </div>
+      <div class="card-body"><div style="height:300px"><canvas id="salesChart"></canvas></div></div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card h-100"><div class="card-header">توزيع طرق الدفع</div>
+      <div class="card-body"><div style="height:300px"><canvas id="payChart"></canvas></div></div></div>
+  </div>
+  <div class="col-12">
+    <div class="card"><div class="card-header">الإيرادات والمصروفات وصافي الربح — آخر 12 شهراً</div>
+      <div class="card-body"><div style="height:300px"><canvas id="monthlyChart"></canvas></div></div></div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-6">
+    <div class="card h-100"><div class="card-header d-flex">آخر الفواتير <a class="ms-auto small" href="{{ url_for('sales.index') }}">عرض الكل</a></div>
+      <div class="table-responsive"><table class="table table-app table-hover">
+        <thead><tr><th>الفاتورة</th><th>البائع</th><th>الدفع</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
+        <tbody>{% for s in recent_sales %}
+          <tr><td><a href="{{ url_for('sales.view', sale_id=s.id) }}">{{ s.invoice_no }}</a><div class="small text-muted">{{ s.sale_date|dt }}</div></td>
+            <td>{{ s.user.full_name }}</td><td>{{ pay_badge(s.payment_method) }}</td>
+            <td class="money">{{ s.total|money }}</td><td>{{ sale_status(s) }}</td></tr>
+        {% endfor %}</tbody></table></div></div>
+  </div>
+  <div class="col-xl-3 col-md-6">
+    <div class="card h-100"><div class="card-header">الأكثر مبيعاً (الشهر)</div>
+      <ul class="list-group list-group-flush">{% for p in top %}
+        <li class="list-group-item d-flex justify-content-between"><span>{{ loop.index }}. {{ p.name }}</span><span class="badge badge-soft-info">{{ p.qty }}</span></li>
+      {% else %}<li class="list-group-item text-muted">لا توجد مبيعات</li>{% endfor %}</ul></div>
+  </div>
+  <div class="col-xl-3 col-md-6">
+    <div class="card mb-3"><div class="card-header text-danger"><i class="bi bi-exclamation-triangle"></i> مخزون منخفض</div>
+      <ul class="list-group list-group-flush">{% for p in low_stock %}
+        <li class="list-group-item d-flex justify-content-between"><a href="{{ url_for('products.detail', pid=p.id) }}">{{ p.name }}</a><span class="badge badge-soft-danger">{{ p.quantity }}</span></li>
+      {% else %}<li class="list-group-item text-muted">لا توجد تنبيهات</li>{% endfor %}</ul></div>
+    <div class="card"><div class="card-header">الورديات المفتوحة</div>
+      <ul class="list-group list-group-flush">{% for s in open_shifts %}
+        <li class="list-group-item"><a href="{{ url_for('cash.shift', shift_id=s.id) }}">{{ s.register.name }}</a> — {{ s.user.full_name }}<div class="small text-muted">منذ {{ s.opened_at|dt }}</div></li>
+      {% else %}<li class="list-group-item text-muted">لا توجد ورديات مفتوحة</li>{% endfor %}</ul></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  let salesChart, payChart;
+  async function load(days) {
+    const r = await fetch("{{ url_for('dashboard.sales_chart') }}?days=" + days);
+    const d = await r.json();
+    salesChart && salesChart.destroy(); payChart && payChart.destroy();
+    salesChart = APP.renderChart(document.getElementById("salesChart"), { type: "line", labels: d.labels, datasets: [
+      { label: "المبيعات", data: d.totals }, { label: "مجمل الربح", data: d.profits }, { label: "الفترة السابقة", data: d.previous, borderDash: [5, 5], color: "#9aa5b1" }] });
+    payChart = APP.renderChart(document.getElementById("payChart"), { type: "doughnut", labels: Object.keys(d.payment), datasets: [{ label: "طرق الدفع", data: Object.values(d.payment) }] });
+  }
+  document.getElementById("chartDays").addEventListener("change", (e) => load(e.target.value));
+  load(30);
+  fetch("{{ url_for('dashboard.monthly_chart') }}").then((r) => r.json()).then((d) => {
+    APP.renderChart(document.getElementById("monthlyChart"), { type: "bar", labels: d.labels, datasets: [
+      { label: "المبيعات", data: d.sales }, { label: "المصروفات والرواتب", data: d.expenses, color: "#c0392b" }, { label: "صافي الربح", data: d.profit, color: "#0e9f8e" }] });
+  });
+})();
+</script>
+{% endblock %}

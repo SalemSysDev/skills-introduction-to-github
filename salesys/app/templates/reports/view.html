@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import date_filter with context %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block content %}
+<div class="card mb-3 no-print"><div class="card-body">
+  <form class="filter-bar" method="get">
+    <a href="{{ url_for('reports.index') }}" class="btn btn-sm btn-light"><i class="bi bi-arrow-right"></i></a>
+    {% if key != 'inventory' %}{{ date_filter(d_from, d_to) }}<button class="btn btn-sm btn-primary"><i class="bi bi-arrow-repeat"></i> عرض</button>{% endif %}
+    <div class="ms-auto d-flex gap-2">
+      <a class="btn btn-sm btn-outline-danger" href="{{ url_for('reports.export', key=key, fmt='pdf', **{'from': d_from, 'to': d_to}) }}"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+      <a class="btn btn-sm btn-outline-success" href="{{ url_for('reports.export', key=key, fmt='xlsx', **{'from': d_from, 'to': d_to}) }}"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> طباعة</button>
+    </div>
+  </form>
+</div></div>
+<div class="text-center mb-3"><h4 class="fw-bold mb-0">{{ report.title }}</h4><div class="text-muted">{{ report.period_label }}</div></div>
+{% if report.chart and report.rows %}
+<div class="card mb-3 no-print"><div class="card-body"><div style="height:280px"><canvas id="reportChart"></canvas></div></div></div>
+{% endif %}
+<div class="card mb-3">
+  <div class="card-header d-flex align-items-center no-print"><span>{{ report.rows|length }} سجل</span>
+    <input class="form-control form-control-sm w-auto ms-auto" placeholder="تصفية سريعة" data-table-filter="#reportTable"></div>
+  <div class="table-responsive"><table class="table table-app table-hover table-sortable table-sm" id="reportTable">
+    <thead><tr>{% for c in report.columns %}<th>{{ c.label }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in report.rows %}<tr>{% for c in report.columns %}{% set v = r.get(c.key) %}
+      <td class="{{ 'money' if c.kind == 'money' }} {{ 'money-neg' if c.kind == 'money' and v is not none and v < 0 }}" data-sort="{{ v if v is not none else '' }}">{{ v|fmtv(c.kind) }}</td>{% endfor %}</tr>
+    {% else %}<tr class="empty-row"><td colspan="{{ report.columns|length }}"><div class="empty-state"><i class="bi bi-inbox"></i>لا توجد بيانات للفترة المحددة</div></td></tr>{% endfor %}</tbody>
+    {% if report.totals and report.rows %}<tfoot><tr>{% for c in report.columns %}<td class="{{ 'money' if c.kind == 'money' }}">{% if c.key in report.totals %}{{ report.totals[c.key]|fmtv(c.kind) }}{% elif loop.first %}الإجمالي{% endif %}</td>{% endfor %}</tr></tfoot>{% endif %}
+  </table></div>
+</div>
+{% if report.summary %}
+<div class="card mb-3" style="max-width:640px"><div class="card-header">ملخص</div><table class="table kv-table mb-0">
+  {% for label, value, kind in report.summary %}<tr><th>{{ label }}</th><td class="{{ 'money' if kind == 'money' }}">{{ value|fmtv(kind) }}</td></tr>{% endfor %}</table></div>
+{% endif %}
+{% if report.notes %}<p class="text-muted small">{{ report.notes }}</p>{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if report.chart and report.rows %}<script>APP.renderChart(document.getElementById("reportChart"), {{ report.chart|tojson }});</script>{% endif %}
+{% endblock %}

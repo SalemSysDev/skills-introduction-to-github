@@ -1,0 +1,74 @@
+{% macro stat(label, value, icon, tone='blue', sub=None, money=True) -%}
+<div class="card stat-card tone-{{ tone }}">
+  <div class="icon"><i class="bi {{ icon }}"></i></div>
+  <div class="min-w-0">
+    <div class="label">{{ label }}</div>
+    <div class="value">{{ value|money if money else value }}</div>
+    {% if sub %}<div class="sub">{{ sub|safe }}</div>{% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro token() %}<input type="hidden" name="request_token" value="{{ form_token() }}">{% endmacro %}
+
+{% macro empty(colspan, text='لا توجد بيانات') -%}
+<tr class="empty-row"><td colspan="{{ colspan }}"><div class="empty-state"><i class="bi bi-inbox"></i>{{ text }}</div></td></tr>
+{%- endmacro %}
+
+{% macro pager(page, endpoint) -%}
+{% if page.pages > 1 %}
+<nav class="d-flex justify-content-between align-items-center p-2 border-top flex-wrap gap-2">
+  <small class="text-muted">عرض {{ page.first }}–{{ page.last }} من {{ page.total }}</small>
+  <ul class="pagination pagination-sm mb-0">
+    {% set args = request.args.to_dict() %}
+    <li class="page-item {{ 'disabled' if not page.has_prev }}">
+      {% set _ = args.update({'page': page.prev_num or 1}) %}<a class="page-link" href="{{ url_for(endpoint, **dict(request.view_args, **args)) }}">السابق</a></li>
+    {% for p in page.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+      {% if p %}{% set _ = args.update({'page': p}) %}
+        <li class="page-item {{ 'active' if p == page.page }}"><a class="page-link" href="{{ url_for(endpoint, **dict(request.view_args, **args)) }}">{{ p }}</a></li>
+      {% else %}<li class="page-item disabled"><span class="page-link">…</span></li>{% endif %}
+    {% endfor %}
+    <li class="page-item {{ 'disabled' if not page.has_next }}">
+      {% set _ = args.update({'page': page.next_num or page.pages}) %}<a class="page-link" href="{{ url_for(endpoint, **dict(request.view_args, **args)) }}">التالي</a></li>
+  </ul>
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro sale_status(s) -%}
+{% if s.status == 'cancelled' %}<span class="badge badge-soft-danger">ملغاة</span>
+{% elif s.due_amount > 0 %}<span class="badge badge-soft-warning">آجل متبقٍ</span>
+{% else %}<span class="badge badge-soft-success">مكتملة</span>{% endif %}
+{%- endmacro %}
+
+{% macro pay_badge(m) -%}
+{% set cls = {'cash': 'success', 'card': 'info', 'credit': 'warning'} %}
+<span class="badge badge-soft-{{ cls.get(m, 'secondary') }}">{{ PAYMENT_METHODS.get(m, m) }}</span>
+{%- endmacro %}
+
+{% macro att_badge(status) -%}
+{% set cls = {'present': 'success', 'late': 'warning', 'absent_excused': 'info', 'absent_unexcused': 'danger', 'leave': 'secondary'} %}
+<span class="badge badge-soft-{{ cls.get(status, 'secondary') }}">{{ ATTENDANCE_STATUSES.get(status, status) }}</span>
+{%- endmacro %}
+
+{% macro salary_badge(status) -%}
+{% set cls = {'draft': 'secondary', 'approved': 'info', 'partial': 'warning', 'paid': 'success', 'cancelled': 'danger'} %}
+<span class="badge badge-soft-{{ cls.get(status, 'secondary') }}">{{ SALARY_STATUSES.get(status, status) }}</span>
+{%- endmacro %}
+
+{% macro balance_badge(status) -%}
+{% set cls = {'balanced': 'success', 'shortage': 'danger', 'surplus': 'warning'} %}
+{% if status %}<span class="badge badge-soft-{{ cls.get(status) }}">{{ BALANCE_STATUS_LABELS.get(status) }}</span>{% else %}<span class="badge badge-soft-info">مفتوحة</span>{% endif %}
+{%- endmacro %}
+
+{% macro date_filter(d_from, d_to, extra=None) -%}
+<div><label class="form-label small mb-1">من</label><input type="date" name="from" class="form-control form-control-sm" value="{{ d_from }}"></div>
+<div><label class="form-label small mb-1">إلى</label><input type="date" name="to" class="form-control form-control-sm" value="{{ d_to }}"></div>
+<div class="btn-group btn-group-sm" role="group">
+  {% for k, v in [('today','اليوم'),('week','الأسبوع'),('month','الشهر'),('last_month','الشهر الماضي'),('year','السنة')] %}
+  <a class="btn btn-outline-secondary" href="{{ url_for(request.endpoint, **dict(request.view_args, preset=k)) }}">{{ v }}</a>
+  {% endfor %}
+</div>
+{%- endmacro %}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import pager, empty, sale_status, pay_badge with context %}
+{% block title %}{{ 'سجل الفواتير' if current_user.has_perm('sales.view_all') else 'مبيعاتي' }}{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-md-4"><div class="card p-3"><div class="text-muted small">عدد الفواتير المكتملة (حسب التصفية)</div><div class="fs-4 fw-bold">{{ totals[0] }}</div></div></div>
+  <div class="col-md-4"><div class="card p-3"><div class="text-muted small">إجمالي المبيعات</div><div class="fs-4 fw-bold money">{{ totals[1]|money }}</div></div></div>
+  <div class="col-md-4"><div class="card p-3"><div class="text-muted small">المتبقي الآجل</div><div class="fs-4 fw-bold text-warning money">{{ totals[2]|money }}</div></div></div>
+</div>
+<div class="card">
+  <div class="card-header"><form class="filter-bar" method="get">
+    <div><label class="form-label small mb-1">رقم الفاتورة / العميل</label><input name="q" value="{{ request.args.q or '' }}" class="form-control form-control-sm"></div>
+    <div><label class="form-label small mb-1">من</label><input type="date" name="from" value="{{ request.args.get('from','') }}" class="form-control form-control-sm"></div>
+    <div><label class="form-label small mb-1">إلى</label><input type="date" name="to" value="{{ request.args.to or '' }}" class="form-control form-control-sm"></div>
+    {% if users %}<div><label class="form-label small mb-1">الموظف</label><select name="user" class="form-select form-select-sm"><option value="">الكل</option>
+      {% for u in users %}<option value="{{ u.id }}" {{ 'selected' if request.args.user == u.id|string }}>{{ u.full_name }}</option>{% endfor %}</select></div>{% endif %}
+    <div><label class="form-label small mb-1">الدفع</label><select name="payment" class="form-select form-select-sm"><option value="">الكل</option>
+      {% for k, v in PAYMENT_METHODS.items() %}<option value="{{ k }}" {{ 'selected' if request.args.payment == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div><label class="form-label small mb-1">الحالة</label><select name="status" class="form-select form-select-sm"><option value="">الكل</option>
+      <option value="completed" {{ 'selected' if request.args.status == 'completed' }}>مكتملة</option><option value="cancelled" {{ 'selected' if request.args.status == 'cancelled' }}>ملغاة</option></select></div>
+    <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="due" value="1" id="due" {{ 'checked' if request.args.due }}><label class="form-check-label small" for="due">آجل غير محصل</label></div>
+    <button class="btn btn-sm btn-primary"><i class="bi bi-search"></i> بحث</button>
+    <a class="btn btn-sm btn-light" href="{{ url_for('sales.index') }}">مسح</a>
+  </form></div>
+  <div class="table-responsive"><table class="table table-app table-hover table-sortable">
+    <thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>البائع</th><th>العميل</th><th>الدفع</th><th>الإجمالي</th><th>المتبقي</th><th>الحالة</th><th class="no-sort"></th></tr></thead>
+    <tbody>{% for s in page.items %}
+      <tr class="{{ 'text-decoration-line-through text-muted' if s.status == 'cancelled' }}">
+        <td><a href="{{ url_for('sales.view', sale_id=s.id) }}" class="fw-semibold">{{ s.invoice_no }}</a></td>
+        <td data-sort="{{ s.sale_date.isoformat() }}">{{ s.sale_date|dt }}</td><td>{{ s.user.full_name }}</td>
+        <td>{{ s.customer.name if s.customer else '—' }}</td><td>{{ pay_badge(s.payment_method) }}</td>
+        <td class="money fw-semibold" data-sort="{{ s.total }}">{{ s.total|money }}</td>
+        <td class="money" data-sort="{{ s.due_amount }}">{{ s.due_amount|money if s.due_amount else '—' }}</td>
+        <td>{{ sale_status(s) }}</td>
+        <td class="text-end text-nowrap"><a class="btn btn-sm btn-light" target="_blank" href="{{ url_for('sales.print_invoice', sale_id=s.id) }}" title="طباعة"><i class="bi bi-printer"></i></a>
+          <a class="btn btn-sm btn-light" target="_blank" href="{{ url_for('sales.pdf', sale_id=s.id) }}" title="PDF"><i class="bi bi-file-pdf"></i></a></td>
+      </tr>
+    {% else %}{{ empty(9, 'لا توجد فواتير مطابقة') }}{% endfor %}</tbody></table></div>
+  {{ pager(page, 'sales.index') }}
+</div>
+{% endblock %}

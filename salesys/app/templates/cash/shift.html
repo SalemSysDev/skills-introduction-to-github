@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf, token, stat, balance_badge with context %}
+{% block title %}وردية #{{ s.id }} — {{ s.register.name }}{% endblock %}
+{% block content %}
+<div class="d-flex gap-2 mb-3 flex-wrap">
+  <a href="{{ url_for('cash.shifts') }}" class="btn btn-light btn-sm"><i class="bi bi-arrow-right"></i> سجل الورديات</a>
+  <a href="{{ url_for('cash.shift_pdf', shift_id=s.id) }}" target="_blank" class="btn btn-sm btn-outline-secondary"><i class="bi bi-file-pdf"></i> تقرير PDF</a>
+  {% if s.status == 'open' and current_user.has_perm('cash.manage') %}
+  <button class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#mvModal" data-title="إيداع في الصندوق" data-fill='{"direction":"in"}'><i class="bi bi-plus-circle"></i> إيداع</button>
+  <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#mvModal" data-title="سحب من الصندوق" data-fill='{"direction":"out"}'><i class="bi bi-dash-circle"></i> سحب</button>
+  {% endif %}
+</div>
+{% if s.status == 'closed' %}
+<div class="balance-banner balance-{{ s.balance_status }} mb-3"><i class="bi bi-{{ {'balanced':'check-circle','shortage':'exclamation-octagon','surplus':'exclamation-triangle'}[s.balance_status] }} fs-3"></i>
+  <div>حالة الصندوق: {{ s.balance_status_label }}
+    {% if s.shortage %} — قيمة العجز <span class="money">{{ s.shortage|money }}</span>{% endif %}
+    {% if s.surplus %} — قيمة الفائض <span class="money">{{ s.surplus|money }}</span>{% endif %}
+    <div class="small fw-normal">أُغلقت {{ s.closed_at|dt }} بواسطة {{ s.closed_by.full_name if s.closed_by else '' }}{% if s.close_notes %} — {{ s.close_notes }}{% endif %}</div></div></div>
+{% endif %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-2">{{ stat('الرصيد الافتتاحي', totals.opening, 'bi-box-arrow-in-down', 'gray') }}</div>
+  <div class="col-6 col-xl-2">{{ stat('المقبوضات النقدية', totals.total_in, 'bi-arrow-down-circle', 'green') }}</div>
+  <div class="col-6 col-xl-2">{{ stat('المدفوعات النقدية', totals.total_out, 'bi-arrow-up-circle', 'red') }}</div>
+  <div class="col-6 col-xl-2">{{ stat('الرصيد المتوقع', totals.expected, 'bi-safe', 'blue') }}</div>
+  {% if s.status == 'closed' %}
+  <div class="col-6 col-xl-2">{{ stat('الرصيد الفعلي (الجرد)', s.actual_balance, 'bi-cash-stack', 'purple') }}</div>
+  <div class="col-6 col-xl-2">{{ stat('العجز / الفائض', s.surplus - s.shortage, 'bi-plus-slash-minus', 'red' if s.shortage else ('amber' if s.surplus else 'green')) }}</div>
+  {% endif %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card"><div class="card-header d-flex">حركات الوردية <span class="ms-auto small text-muted">المسؤول: {{ s.user.full_name }} — فتح {{ s.opened_at|dt }}</span></div>
+      <div class="table-responsive"><table class="table table-app table-sm table-sortable">
+        <thead><tr><th>#</th><th>الوقت</th><th>النوع</th><th>البيان</th><th>وارد</th><th>منصرف</th><th>المستخدم</th><th class="no-sort"></th></tr></thead>
+        <tbody>{% for t in s.transactions %}
+          <tr class="{{ 'text-muted' if t.id in reversed_ids or t.reversal_of_id }}"><td>{{ t.id }}</td><td>{{ t.created_at|dt('%H:%M') }}</td><td>{{ t.type_label }}</td>
+            <td class="small">{% if t.reference_type == 'sale' %}<a href="{{ url_for('sales.view', sale_id=t.reference_id) }}">{{ t.description }}</a>{% else %}{{ t.description or '' }}{% endif %}
+              {% if t.id in reversed_ids %}<span class="badge badge-soft-secondary">معكوسة</span>{% endif %}</td>
+            <td class="money text-success">{{ t.amount|money if t.direction == 'in' else '' }}</td>
+            <td class="money text-danger">{{ t.amount|money if t.direction == 'out' else '' }}</td>
+            <td class="small">{{ t.user.full_name if t.user else '' }}</td>
+            <td>{% if current_user.has_perm('cash.manage') and t.txn_type in ['deposit','withdrawal'] and t.id not in reversed_ids %}
+              <form method="post" action="{{ url_for('cash.reverse', txn_id=t.id) }}" data-confirm="تسجيل قيد عكسي لهذه الحركة؟" data-reason="سبب القيد العكسي">{{ csrf() }}<button class="btn btn-sm btn-link text-danger p-0" title="قيد عكسي"><i class="bi bi-arrow-counterclockwise"></i></button></form>{% endif %}</td></tr>
+        {% else %}<tr><td colspan="8" class="text-center text-muted py-4">لا توجد حركات</td></tr>{% endfor %}</tbody>
+        <tfoot><tr><td colspan="4">الإجمالي</td><td class="money">{{ totals.total_in|money }}</td><td class="money">{{ totals.total_out|money }}</td><td colspan="2"></td></tr></tfoot>
+      </table></div></div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card mb-3"><div class="card-header">ملخص حسب النوع</div><ul class="list-group list-group-flush">
+      {% for b in breakdown %}<li class="list-group-item d-flex justify-content-between"><span>{{ b.label }} <small class="text-muted">({{ b.count }})</small></span>
+        <span class="money {{ 'text-success' if b.direction == 'in' else 'text-danger' }}">{{ '+' if b.direction == 'in' else '−' }}{{ b.amount|money }}</span></li>
+      {% else %}<li class="list-group-item text-muted">لا توجد حركات</li>{% endfor %}</ul></div>
+    {% if s.status == 'open' and (s.user_id == current_user.id or current_user.has_perm('cash.manage')) %}
+    <div class="card border-primary"><div class="card-header">جرد وإغلاق الوردية</div><div class="card-body">
+      <form method="post" action="{{ url_for('cash.close', shift_id=s.id) }}" id="closeForm" data-confirm="تأكيد إغلاق الوردية؟ لا يمكن التراجع بعد الإغلاق." data-confirm-class="btn-primary">{{ csrf() }}
+        <div class="mb-2"><label class="form-label">النقد الفعلي الموجود في الصندوق *</label>
+          <input name="actual_balance" id="actual" type="number" step="0.01" min="0" class="form-control form-control-lg" required></div>
+        <div id="preview" class="small mb-2"></div>
+        <div class="mb-3"><input name="notes" class="form-control" placeholder="ملاحظات الإغلاق" maxlength="255"></div>
+        <button class="btn btn-primary w-100"><i class="bi bi-lock"></i> إغلاق الوردية</button>
+      </form></div></div>
+    {% endif %}
+  </div>
+</div>
+{% if s.status == 'open' and current_user.has_perm('cash.manage') %}
+<div class="modal fade" id="mvModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('cash.movement', shift_id=s.id) }}">{{ csrf() }}{{ token() }}<input type="hidden" name="direction">
+    <div class="modal-header"><h5 class="modal-title">حركة</h5><button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <div class="mb-3"><label class="form-label">المبلغ *</label><input name="amount" type="number" step="0.01" min="0.01" class="form-control" required></div>
+      <div><label class="form-label">السبب / البيان *</label><input name="description" class="form-control" required maxlength="255"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-primary">حفظ</button></div></form></div></div></div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const input = document.getElementById("actual"); if (!input) return;
+  const expected = {{ totals.expected|float }}, tol = {{ settings('cash_tolerance')|float }};
+  input.addEventListener("input", () => {
+    const p = document.getElementById("preview");
+    if (input.value === "") return (p.innerHTML = "");
+    const diff = Math.round((expected - Number(input.value)) * 100) / 100;
+    if (Math.abs(diff) <= tol) p.innerHTML = '<span class="badge badge-soft-success p-2">متوازن</span>';
+    else if (diff > 0) p.innerHTML = `<span class="badge badge-soft-danger p-2">يوجد عجز: ${APP.fmt(diff)}</span>`;
+    else p.innerHTML = `<span class="badge badge-soft-warning p-2">يوجد فائض: ${APP.fmt(-diff)}</span>`;
+    p.innerHTML += ' <span class="text-muted">(معاينة؛ الحساب النهائي في الخادم)</span>';
+  });
+})();
+</script>
+{% endblock %}

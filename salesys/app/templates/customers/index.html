@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import pager, empty with context %}
+{% block title %}العملاء{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header"><form class="filter-bar" method="get">
+    <div><label class="form-label small mb-1">بحث</label><input name="q" value="{{ request.args.q or '' }}" class="form-control form-control-sm" placeholder="الاسم أو الهاتف"></div>
+    <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="due" value="1" id="due" {{ 'checked' if request.args.due }}><label for="due" class="form-check-label small">عليهم مبالغ آجلة</label></div>
+    <button class="btn btn-sm btn-primary">بحث</button>
+    {% if current_user.has_perm('customers.manage') %}<button type="button" class="btn btn-sm btn-success ms-auto" data-bs-toggle="modal" data-bs-target="#customerModal" data-title="عميل جديد"><i class="bi bi-plus-lg"></i> عميل جديد</button>{% endif %}
+  </form></div>
+  <div class="table-responsive"><table class="table table-app table-hover table-sortable">
+    <thead><tr><th>العميل</th><th>الهاتف</th><th>حد الائتمان</th><th>الرصيد المستحق</th><th>الحالة</th><th class="no-sort"></th></tr></thead>
+    <tbody>{% for c, due in page.items %}
+      <tr><td><a href="{{ url_for('customers.detail', cid=c.id) }}" class="fw-semibold">{{ c.name }}</a></td><td>{{ c.phone or '' }}</td>
+        <td class="money">{{ c.credit_limit|money if c.credit_limit else 'بلا حد' }}</td>
+        <td class="money fw-bold {{ 'text-warning' if due > 0 }}" data-sort="{{ due }}">{{ due|money }}</td>
+        <td>{{ '<span class="badge badge-soft-success">نشط</span>'|safe if c.is_active else '<span class="badge badge-soft-secondary">موقوف</span>'|safe }}</td>
+        <td class="text-end">{% if current_user.has_perm('customers.manage') %}<button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#customerModal" data-title="تعديل عميل"
+          data-fill='{{ {"id": c.id, "name": c.name, "phone": c.phone or "", "address": c.address or "", "credit_limit": c.credit_limit|string, "notes": c.notes or "", "is_active": 1 if c.is_active else 0}|tojson|forceescape }}'><i class="bi bi-pencil"></i></button>{% endif %}</td></tr>
+    {% else %}{{ empty(6) }}{% endfor %}</tbody></table></div>
+  {{ pager(page, 'customers.index') }}
+</div>
+{% include "customers/_modal.html" %}
+{% endblock %}

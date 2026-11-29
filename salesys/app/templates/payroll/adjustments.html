@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf, token, empty with context %}
+{% block title %}المكافآت والخصومات والسلف{% endblock %}
+{% block content %}
+{% set can = current_user.has_perm('payroll.adjustments') %}
+<div class="card mb-3"><div class="card-body d-flex flex-wrap gap-2 align-items-end">
+  <form method="get" class="d-flex gap-2 align-items-end"><input type="hidden" name="tab" value="{{ tab }}">
+    <div><label class="form-label small mb-1">الموظف</label><select name="employee" class="form-select form-select-sm"><option value="">الكل</option>
+      {% for e in employees %}<option value="{{ e.id }}" {{ 'selected' if emp_filter == e.id }}>{{ e.full_name }}</option>{% endfor %}</select></div>
+    <button class="btn btn-sm btn-primary">تصفية</button></form>
+  {% if can %}<div class="ms-auto d-flex gap-2 flex-wrap">
+    <button class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#bonusModal" data-title="إضافة مكافأة / بدل"><i class="bi bi-plus-circle"></i> مكافأة / بدل</button>
+    <button class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#dedModal" data-title="خصم إداري"><i class="bi bi-dash-circle"></i> خصم إداري</button>
+    <button class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#advModal" data-title="صرف سلفة"><i class="bi bi-cash"></i> سلفة</button>
+  </div>{% endif %}
+</div></div>
+<ul class="nav nav-tabs">
+  {% for k, v in [('bonuses','المكافآت والبدلات'),('deductions','الخصومات الإدارية'),('advances','السلف')] %}
+  <li class="nav-item"><a class="nav-link {{ 'active' if tab == k }}" href="{{ url_for('payroll.adjustments', tab=k, employee=emp_filter or None) }}">{{ v }}</a></li>{% endfor %}
+</ul>
+<div class="card border-top-0 rounded-top-0"><div class="table-responsive">
+{% if tab == 'bonuses' %}
+<table class="table table-app"><thead><tr><th>التاريخ</th><th>الموظف</th><th>النوع</th><th>المبلغ</th><th>السبب</th><th>الكشف</th><th>الحالة</th><th></th></tr></thead>
+  <tbody>{% for b in bonuses %}<tr class="{{ 'text-muted text-decoration-line-through' if b.status != 'active' }}"><td>{{ b.bonus_date|dt }}</td><td>{{ b.employee.full_name }}</td><td>{{ 'مكافأة' if b.bonus_type == 'bonus' else 'بدل' }}</td>
+    <td class="money text-success">{{ b.amount|money }}</td><td>{{ b.reason }}</td><td>{% if b.salary_id %}<a href="{{ url_for('payroll.view', sid=b.salary_id) }}">#{{ b.salary_id }}</a>{% else %}—{% endif %}</td>
+    <td>{{ 'فعّال' if b.status == 'active' else 'ملغى' }}</td>
+    <td>{% if can and b.status == 'active' %}<form method="post" action="{{ url_for('payroll.cancel_item', kind='bonus', item_id=b.id) }}" data-confirm="إلغاء هذا البند؟" data-reason="سبب الإلغاء">{{ csrf() }}<button class="btn btn-sm btn-outline-danger"><i class="bi bi-x"></i></button></form>{% endif %}</td></tr>
+  {% else %}{{ empty(8) }}{% endfor %}</tbody></table>
+{% elif tab == 'deductions' %}
+<table class="table table-app"><thead><tr><th>التاريخ</th><th>الموظف</th><th>المبلغ</th><th>السبب</th><th>الكشف</th><th>الحالة</th><th></th></tr></thead>
+  <tbody>{% for d in deductions %}<tr class="{{ 'text-muted text-decoration-line-through' if d.status != 'active' }}"><td>{{ d.deduction_date|dt }}</td><td>{{ d.employee.full_name }}</td>
+    <td class="money text-danger">{{ d.amount|money }}</td><td>{{ d.reason }}</td><td>{% if d.salary_id %}<a href="{{ url_for('payroll.view', sid=d.salary_id) }}">#{{ d.salary_id }}</a>{% else %}—{% endif %}</td>
+    <td>{{ 'فعّال' if d.status == 'active' else 'ملغى' }}</td>
+    <td>{% if can and d.status == 'active' %}<form method="post" action="{{ url_for('payroll.cancel_item', kind='deduction', item_id=d.id) }}" data-confirm="إلغاء هذا الخصم؟" data-reason="سبب الإلغاء">{{ csrf() }}<button class="btn btn-sm btn-outline-danger"><i class="bi bi-x"></i></button></form>{% endif %}</td></tr>
+  {% else %}{{ empty(7) }}{% endfor %}</tbody></table>
+{% else %}
+<div class="p-2 small text-muted">إجمالي أرصدة السلف القائمة: <b class="money">{{ adv_total|money }}</b></div>
+<table class="table table-app"><thead><tr><th>التاريخ</th><th>الموظف</th><th>المبلغ</th><th>القسط</th><th>المسدد</th><th>المتبقي</th><th>الصرف</th><th>الحالة</th><th></th></tr></thead>
+  <tbody>{% for a in advances %}<tr><td>{{ a.advance_date|dt }}</td><td>{{ a.employee.full_name }}</td><td class="money">{{ a.amount|money }}</td><td class="money">{{ a.monthly_installment|money }}</td>
+    <td class="money">{{ a.repaid_amount|money }}</td><td class="money fw-bold">{{ a.remaining|money }}</td><td>{{ 'نقدي' if a.payment_method == 'cash' else 'بنكي' }}</td>
+    <td>{{ {'active':'نشطة','settled':'مسددة','cancelled':'ملغاة'}[a.status] }}</td>
+    <td>{% if can and a.status == 'active' and a.repaid_amount == 0 %}<form method="post" action="{{ url_for('payroll.cancel_advance', aid=a.id) }}" data-confirm="إلغاء السلفة؟ سيُسجّل قيد عكسي في الصندوق إن كانت نقدية." data-reason="سبب الإلغاء">{{ csrf() }}<button class="btn btn-sm btn-outline-danger"><i class="bi bi-x"></i></button></form>{% endif %}</td></tr>
+  {% else %}{{ empty(9) }}{% endfor %}</tbody></table>
+{% endif %}
+</div></div>
+
+{% if can %}
+{% macro emp_select() %}<div class="mb-3"><label class="form-label">الموظف *</label><select name="employee_id" class="form-select" required><option value="">اختر</option>
+  {% for e in employees %}<option value="{{ e.id }}">{{ e.full_name }} ({{ e.emp_no }})</option>{% endfor %}</select></div>{% endmacro %}
+<div class="modal fade" id="bonusModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><form method="post" action="{{ url_for('payroll.add_bonus') }}">{{ csrf() }}
+  <div class="modal-header"><h5 class="modal-title">مكافأة / بدل</h5><button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">{{ emp_select() }}
+    <div class="row g-3"><div class="col-6"><label class="form-label">النوع</label><select name="bonus_type" class="form-select"><option value="bonus">مكافأة</option><option value="allowance">بدل متغير</option></select></div>
+    <div class="col-6"><label class="form-label">المبلغ *</label><input name="amount" type="number" step="0.01" min="0.01" class="form-control" required></div>
+    <div class="col-6"><label class="form-label">التاريخ *</label><input name="date" type="date" value="{{ today }}" class="form-control" required></div>
+    <div class="col-12"><label class="form-label">السبب *</label><input name="reason" class="form-control" required maxlength="255"></div></div></div>
+  <div class="modal-footer"><button class="btn btn-success">حفظ</button></div></form></div></div></div>
+<div class="modal fade" id="dedModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><form method="post" action="{{ url_for('payroll.add_deduction') }}">{{ csrf() }}
+  <div class="modal-header"><h5 class="modal-title">خصم إداري</h5><button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">{{ emp_select() }}
+    <div class="row g-3"><div class="col-6"><label class="form-label">المبلغ *</label><input name="amount" type="number" step="0.01" min="0.01" class="form-control" required></div>
+    <div class="col-6"><label class="form-label">التاريخ *</label><input name="date" type="date" value="{{ today }}" class="form-control" required></div>
+    <div class="col-12"><label class="form-label">السبب *</label><input name="reason" class="form-control" required maxlength="255"></div></div></div>
+  <div class="modal-footer"><button class="btn btn-danger">حفظ</button></div></form></div></div></div>
+<div class="modal fade" id="advModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><form method="post" action="{{ url_for('payroll.add_advance') }}">{{ csrf() }}{{ token() }}
+  <div class="modal-header"><h5 class="modal-title">صرف سلفة</h5><button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">{{ emp_select() }}
+    <div class="row g-3"><div class="col-6"><label class="form-label">مبلغ السلفة *</label><input name="amount" type="number" step="0.01" min="0.01" class="form-control" required></div>
+    <div class="col-6"><label class="form-label">القسط الشهري *</label><input name="installment" type="number" step="0.01" min="0.01" class="form-control" required></div>
+    <div class="col-6"><label class="form-label">التاريخ *</label><input name="date" type="date" value="{{ today }}" class="form-control" required></div>
+    <div class="col-6"><label class="form-label">طريقة الصرف</label><select name="method" class="form-select"><option value="cash">نقدي من الصندوق</option><option value="bank">تحويل بنكي</option></select></div>
+    <div class="col-12"><label class="form-label">السبب</label><input name="reason" class="form-control" maxlength="255"></div></div>
+    <small class="text-muted d-block mt-2">تُستقطع الأقساط تلقائياً من الرواتب ابتداءً من شهر السلفة، دون تجاوز صافي الراتب المتاح.</small></div>
+  <div class="modal-footer"><button class="btn btn-warning">صرف السلفة</button></div></form></div></div></div>
+{% endif %}
+{% endblock %}

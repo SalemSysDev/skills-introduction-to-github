@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import pager, empty, stat with context %}
+{% block title %}الموظفون{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-md-4">{{ stat('نشط', stats.get('active', 0), 'bi-person-check', 'green', money=False) }}</div>
+  <div class="col-md-4">{{ stat('موقوف', stats.get('suspended', 0), 'bi-person-dash', 'amber', money=False) }}</div>
+  <div class="col-md-4">{{ stat('مستقيل', stats.get('resigned', 0), 'bi-person-x', 'gray', money=False) }}</div>
+</div>
+<div class="card">
+  <div class="card-header"><form class="filter-bar" method="get">
+    <div><label class="form-label small mb-1">بحث</label><input name="q" value="{{ request.args.q or '' }}" class="form-control form-control-sm" placeholder="الاسم، الرقم، الهاتف"></div>
+    <div><label class="form-label small mb-1">الحالة</label><select name="status" class="form-select form-select-sm"><option value="">الكل</option>
+      {% for k, v in EMPLOYEE_STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if request.args.status == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <button class="btn btn-sm btn-primary">بحث</button>
+    {% if current_user.has_perm('employees.manage') %}<button type="button" class="btn btn-sm btn-success ms-auto" data-bs-toggle="modal" data-bs-target="#employeeModal" data-title="موظف جديد"><i class="bi bi-person-plus"></i> موظف جديد</button>{% endif %}
+  </form></div>
+  <div class="table-responsive"><table class="table table-app table-hover table-sortable">
+    <thead><tr><th>الرقم</th><th>الاسم</th><th>الوظيفة</th><th>الهاتف</th><th>تاريخ التعيين</th>{% if show_salary %}<th>الراتب الأساسي</th>{% endif %}<th>حساب الدخول</th><th>الحالة</th><th class="no-sort"></th></tr></thead>
+    <tbody>{% for e in page.items %}
+      <tr><td>{{ e.emp_no }}</td><td><a href="{{ url_for('employees.detail', emp_id=e.id) }}" class="fw-semibold">{{ e.full_name }}</a></td><td>{{ e.job_title }}</td>
+        <td>{{ e.phone or '' }}</td><td>{{ e.hire_date|dt }}</td>{% if show_salary %}<td class="money">{{ e.basic_salary|money }}</td>{% endif %}
+        <td>{{ e.user.username if e.user else '—' }}</td>
+        <td><span class="badge badge-soft-{{ {'active':'success','suspended':'warning','resigned':'secondary'}[e.status] }}">{{ e.status_label }}</span></td>
+        <td class="text-end">{% if current_user.has_perm('employees.manage') %}<button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#employeeModal" data-title="تعديل بيانات الموظف"
+          data-fill='{{ {"id": e.id, "emp_no": e.emp_no, "full_name": e.full_name, "phone": e.phone or "", "national_id": e.national_id or "", "job_title": e.job_title, "hire_date": e.hire_date.isoformat(), "basic_salary": e.basic_salary|string, "allowances": e.allowances|string, "status": e.status, "notes": e.notes or ""}|tojson|forceescape }}'><i class="bi bi-pencil"></i></button>{% endif %}</td></tr>
+    {% else %}{{ empty(9) }}{% endfor %}</tbody></table></div>
+  {{ pager(page, 'employees.index') }}
+</div>
+{% include "employees/_modal.html" %}
+{% endblock %}

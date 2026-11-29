@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import stat, sale_status, pay_badge with context %}
+{% block title %}لوحة مشرف المبيعات{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3">{{ stat('مبيعات اليوم', k_today.total, 'bi-calendar-day', 'blue', k_today.count ~ ' فاتورة') }}</div>
+  <div class="col-6 col-xl-3">{{ stat('مبيعات الشهر', k_month.total, 'bi-calendar-month', 'teal', k_month.count ~ ' فاتورة') }}</div>
+  <div class="col-6 col-xl-3">{{ stat('متوسط الفاتورة', k_month.avg, 'bi-calculator', 'purple') }}</div>
+  <div class="col-6 col-xl-3">{{ stat('الموظفون اليوم', att.present ~ ' / ' ~ att.active, 'bi-people', 'green', 'متأخر ' ~ att.late ~ ' • غائب ' ~ att.absent, money=False) }}</div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-xl-8"><div class="card h-100"><div class="card-header">المبيعات — آخر 30 يوماً</div>
+    <div class="card-body"><div style="height:300px"><canvas id="salesChart"></canvas></div></div></div></div>
+  <div class="col-xl-4"><div class="card h-100"><div class="card-header">مبيعات الموظفين (الشهر)</div>
+    <div class="table-responsive"><table class="table table-app">
+      <thead><tr><th>الموظف</th><th>الفواتير</th><th>المبيعات</th></tr></thead>
+      <tbody>{% for r in by_employee %}<tr><td>{{ r.name }}</td><td>{{ r.count }}</td><td class="money">{{ r.total|money }}</td></tr>
+      {% else %}<tr><td colspan="3" class="text-muted text-center">لا توجد مبيعات</td></tr>{% endfor %}</tbody></table></div></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-xl-6"><div class="card"><div class="card-header">آخر الفواتير</div>
+    <div class="table-responsive"><table class="table table-app">
+      <thead><tr><th>الفاتورة</th><th>البائع</th><th>الدفع</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
+      <tbody>{% for s in recent_sales %}<tr><td><a href="{{ url_for('sales.view', sale_id=s.id) }}">{{ s.invoice_no }}</a></td><td>{{ s.user.full_name }}</td>
+        <td>{{ pay_badge(s.payment_method) }}</td><td class="money">{{ s.total|money }}</td><td>{{ sale_status(s) }}</td></tr>{% endfor %}</tbody></table></div></div></div>
+  <div class="col-xl-3 col-md-6"><div class="card"><div class="card-header">الأكثر مبيعاً</div>
+    <ul class="list-group list-group-flush">{% for p in top %}<li class="list-group-item d-flex justify-content-between"><span>{{ p.name }}</span><span class="badge badge-soft-info">{{ p.qty }}</span></li>
+    {% else %}<li class="list-group-item text-muted">لا توجد مبيعات</li>{% endfor %}</ul></div></div>
+  <div class="col-xl-3 col-md-6">
+    <div class="card mb-3"><div class="card-header text-danger">مخزون منخفض</div>
+      <ul class="list-group list-group-flush">{% for p in low_stock %}<li class="list-group-item d-flex justify-content-between"><span>{{ p.name }}</span><span class="badge badge-soft-danger">{{ p.quantity }}</span></li>
+      {% else %}<li class="list-group-item text-muted">لا توجد تنبيهات</li>{% endfor %}</ul></div>
+    {% if open_shifts is not none %}<div class="card"><div class="card-header">الورديات المفتوحة</div>
+      <ul class="list-group list-group-flush">{% for s in open_shifts %}<li class="list-group-item"><a href="{{ url_for('cash.shift', shift_id=s.id) }}">{{ s.register.name }}</a> — {{ s.user.full_name }}</li>
+      {% else %}<li class="list-group-item text-muted">لا توجد</li>{% endfor %}</ul></div>{% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+fetch("{{ url_for('dashboard.sales_chart') }}?days=30").then(r => r.json()).then(d => {
+  APP.renderChart(document.getElementById("salesChart"), { type: "line", labels: d.labels, datasets: [
+    { label: "المبيعات", data: d.totals }, { label: "الفترة السابقة", data: d.previous, borderDash: [5,5], color: "#9aa5b1" }] });
+});
+</script>
+{% endblock %}

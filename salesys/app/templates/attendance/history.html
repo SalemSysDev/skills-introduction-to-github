@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}سجل تعديلات الحضور{% endblock %}
+{% block content %}
+<a href="javascript:history.back()" class="btn btn-light btn-sm mb-3"><i class="bi bi-arrow-right"></i> رجوع</a>
+<div class="card mb-3"><div class="card-body">سجل {{ att.employee.full_name }} ليوم <b>{{ att.work_date|dt }}</b> — الحالة الحالية: <b>{{ att.status_label }}</b></div></div>
+{% set labels = {'status': 'الحالة', 'check_in': 'الدخول', 'check_out': 'الخروج', 'late_minutes': 'دقائق التأخير', 'notes': 'ملاحظات'} %}
+<div class="card"><div class="table-responsive"><table class="table table-app">
+  <thead><tr><th>التاريخ</th><th>بواسطة</th><th>السبب</th><th>التغييرات</th></tr></thead>
+  <tbody>{% for row in rows %}<tr><td>{{ row.h.changed_at|dt }}</td><td>{{ row.h.changed_by.full_name if row.h.changed_by else '' }}</td><td>{{ row.h.reason }}</td>
+    <td><ul class="mb-0 small">{% for k, v in row.new.items() %}{% if row.old.get(k) != v %}
+      <li>{{ labels.get(k, k) }}: <del class="text-danger">{{ ATTENDANCE_STATUSES.get(row.old.get(k), row.old.get(k)) or '—' }}</del> ← <span class="text-success">{{ ATTENDANCE_STATUSES.get(v, v) or '—' }}</span></li>{% endif %}{% endfor %}</ul></td></tr>
+  {% else %}<tr><td colspan="4" class="text-center text-muted py-4">لا توجد تعديلات</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

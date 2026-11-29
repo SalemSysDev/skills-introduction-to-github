@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import pager, empty, date_filter with context %}
+{% block title %}حركة المخزون{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header"><form class="filter-bar" method="get">
+    {{ date_filter(d_from, d_to) }}
+    <div><label class="form-label small mb-1">النوع</label><select name="type" class="form-select form-select-sm"><option value="">الكل</option>
+      {% for k, v in movement_types.items() %}<option value="{{ k }}" {{ 'selected' if request.args.type == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <button class="btn btn-sm btn-primary">عرض</button></form></div>
+  <div class="table-responsive"><table class="table table-app table-sm table-sortable">
+    <thead><tr><th>#</th><th>التاريخ</th><th>المنتج</th><th>النوع</th><th>الكمية</th><th>الرصيد</th><th>المرجع</th><th>المستخدم</th></tr></thead>
+    <tbody>{% for m in page.items %}
+      <tr><td>{{ m.id }}</td><td>{{ m.created_at|dt }}</td><td><a href="{{ url_for('products.detail', pid=m.product_id) }}">{{ m.product.name }}</a></td>
+        <td>{{ m.type_label }}</td><td class="fw-bold num {{ 'text-success' if m.quantity > 0 else 'text-danger' }}" data-sort="{{ m.quantity }}">{{ '%+d'|format(m.quantity) }}</td>
+        <td>{{ m.balance_after }}</td><td>{{ m.note or '' }}</td><td>{{ m.user.full_name if m.user else '' }}</td></tr>
+    {% else %}{{ empty(8) }}{% endfor %}</tbody></table></div>
+  {{ pager(page, 'products.movements') }}
+</div>
+{% endblock %}

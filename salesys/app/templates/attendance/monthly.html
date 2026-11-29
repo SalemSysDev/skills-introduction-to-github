@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import stat with context %}
+{% block title %}{{ 'حضوري' if self_view else 'تقرير الحضور الشهري' }} — {{ emp.full_name }}{% endblock %}
+{% block content %}
+<div class="card mb-3"><div class="card-body d-flex flex-wrap gap-2 align-items-end">
+  <form class="d-flex gap-2 align-items-end" method="get">
+    <div><label class="form-label small mb-1">الشهر</label><select name="month" class="form-select form-select-sm">{% for m in range(1, 13) %}<option value="{{ m }}" {{ 'selected' if m == month }}>{{ m }}</option>{% endfor %}</select></div>
+    <div><label class="form-label small mb-1">السنة</label><input type="number" name="year" value="{{ year }}" class="form-control form-control-sm" style="width:100px"></div>
+    <button class="btn btn-sm btn-primary">عرض</button>
+  </form>
+  {% if self_view and current_user.has_perm('attendance.self') %}
+  <div class="ms-auto d-flex gap-2">
+    {% if not today_rec or not today_rec.check_in %}
+      <form method="post" action="{{ url_for('attendance.check_in') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-success"><i class="bi bi-fingerprint"></i> تسجيل الحضور</button></form>
+    {% elif not today_rec.check_out %}
+      <form method="post" action="{{ url_for('attendance.check_out') }}" data-confirm="تسجيل الانصراف الآن؟" data-confirm-class="btn-primary"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-primary"><i class="bi bi-box-arrow-right"></i> تسجيل الانصراف</button></form>
+    {% else %}<span class="badge badge-soft-success p-2">تم تسجيل الحضور والانصراف اليوم</span>{% endif %}
+  </div>{% endif %}
+</div></div>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-2">{{ stat('أيام العمل المجدولة', summary.scheduled_workdays, 'bi-calendar', 'gray', money=False) }}</div>
+  <div class="col-6 col-lg-2">{{ stat('أيام العمل الفعلية', summary.present_days, 'bi-check2-circle', 'green', money=False) }}</div>
+  <div class="col-6 col-lg-2">{{ stat('مرات التأخير', summary.late_count, 'bi-alarm', 'amber', summary.late_minutes|minutes, money=False) }}</div>
+  <div class="col-6 col-lg-2">{{ stat('غياب بدون عذر', summary.absent_unexcused, 'bi-x-octagon', 'red', money=False) }}</div>
+  <div class="col-6 col-lg-2">{{ stat('غياب بعذر', summary.absent_excused, 'bi-info-circle', 'blue', money=False) }}</div>
+  <div class="col-6 col-lg-2">{{ stat('إجازات', summary.leave, 'bi-umbrella', 'purple', 'غير مسجل: ' ~ summary.unrecorded_days, money=False) }}</div>
+</div>
+<div class="card"><div class="card-header">السجلات اليومية — {{ year }}/{{ '%02d'|format(month) }} <span class="text-muted small">(ساعات العمل: {{ summary.worked_minutes|minutes }})</span></div>
+  {% include "attendance/_records.html" %}</div>
+{% endblock %}

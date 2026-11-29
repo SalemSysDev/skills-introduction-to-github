@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import stat, sale_status, pay_badge, salary_badge with context %}
+{% block title %}لوحة الموظف{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-5">
+    <div class="card h-100"><div class="card-body">
+      <h5 class="fw-bold mb-1">مرحباً، {{ current_user.full_name }}</h5>
+      <p class="text-muted mb-3">{{ today|dt }} — بداية الدوام {{ settings('work_start') }}</p>
+      {% if current_user.employee and current_user.has_perm('attendance.self') %}
+        {% if not att_today or not att_today.check_in %}
+          {% if att_today and att_today.status in ['absent_excused','absent_unexcused','leave'] %}
+            <div class="alert alert-info mb-0">مسجل لك اليوم: {{ att_today.status_label }}</div>
+          {% else %}
+          <form method="post" action="{{ url_for('attendance.check_in') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-success btn-lg w-100"><i class="bi bi-fingerprint"></i> تسجيل الحضور</button></form>
+          {% endif %}
+        {% elif not att_today.check_out %}
+          <div class="alert alert-{{ 'warning' if att_today.late_minutes else 'success' }} py-2">
+            حضرت الساعة {{ att_today.check_in|dt('%H:%M') }}{% if att_today.late_minutes %} — تأخير {{ att_today.late_minutes|minutes }}{% endif %}</div>
+          <form method="post" action="{{ url_for('attendance.check_out') }}" data-confirm="هل تريد تسجيل الانصراف الآن؟" data-confirm-class="btn-primary">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-outline-primary btn-lg w-100"><i class="bi bi-box-arrow-right"></i> تسجيل الانصراف</button></form>
+        {% else %}
+          <div class="alert alert-secondary mb-0">تم تسجيل حضورك ({{ att_today.check_in|dt('%H:%M') }}) وانصرافك ({{ att_today.check_out|dt('%H:%M') }}) اليوم.</div>
+        {% endif %}
+      {% endif %}
+      <div class="d-flex gap-2 mt-3 flex-wrap">
+        {% if current_user.has_perm('sales.create') %}<a href="{{ url_for('sales.pos') }}" class="btn btn-primary"><i class="bi bi-cart-plus"></i> بيع جديد</a>{% endif %}
+        {% if current_user.has_perm('cash.operate') %}<a href="{{ url_for('cash.index') }}" class="btn btn-outline-secondary"><i class="bi bi-safe2"></i> ورديتي</a>{% endif %}
+      </div>
+    </div></div>
+  </div>
+  <div class="col-lg-7"><div class="row g-3">
+    <div class="col-6">{{ stat('مبيعاتي اليوم', k_today.total, 'bi-calendar-day', 'blue', k_today.count ~ ' فاتورة') }}</div>
+    <div class="col-6">{{ stat('مبيعاتي هذا الشهر', k_month.total, 'bi-calendar-month', 'teal', k_month.count ~ ' فاتورة') }}</div>
+    {% if summary %}
+    <div class="col-6">{{ stat('أيام الحضور هذا الشهر', summary.present_days, 'bi-check2-circle', 'green', 'تأخير ' ~ summary.late_count ~ ' مرة', money=False) }}</div>
+    <div class="col-6">{{ stat('أيام الغياب هذا الشهر', summary.absent_unexcused + summary.absent_excused, 'bi-x-circle', 'red', 'إجازات ' ~ summary.leave, money=False) }}</div>
+    {% endif %}
+  </div></div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-8"><div class="card"><div class="card-header d-flex">آخر مبيعاتي <a class="ms-auto small" href="{{ url_for('sales.index') }}">عرض الكل</a></div>
+    <div class="table-responsive"><table class="table table-app">
+      <thead><tr><th>الفاتورة</th><th>التاريخ</th><th>الدفع</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
+      <tbody>{% for s in my_sales %}<tr><td><a href="{{ url_for('sales.view', sale_id=s.id) }}">{{ s.invoice_no }}</a></td><td>{{ s.sale_date|dt }}</td>
+        <td>{{ pay_badge(s.payment_method) }}</td><td class="money">{{ s.total|money }}</td><td>{{ sale_status(s) }}</td></tr>
+      {% else %}<tr><td colspan="5" class="text-center text-muted py-4">لا توجد مبيعات بعد</td></tr>{% endfor %}</tbody></table></div></div></div>
+  <div class="col-lg-4">
+    {% if last_salary %}
+    <div class="card"><div class="card-header">آخر كشف راتب ({{ last_salary.period_label }})</div>
+      <table class="table kv-table mb-0">
+        <tr><th>صافي الراتب</th><td class="money fw-bold">{{ last_salary.net_salary|money }}</td></tr>
+        <tr><th>المدفوع</th><td class="money">{{ last_salary.paid_amount|money }}</td></tr>
+        <tr><th>المتبقي</th><td class="money">{{ last_salary.remaining|money }}</td></tr>
+        <tr><th>الحالة</th><td>{{ salary_badge(last_salary.status) }}</td></tr>
+      </table>
+      <div class="card-body"><a href="{{ url_for('payroll.my') }}" class="btn btn-sm btn-outline-primary w-100">كشف حسابي</a></div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

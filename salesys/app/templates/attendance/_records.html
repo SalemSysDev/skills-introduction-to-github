@@ -1,0 +1,11 @@
+{% from "partials/macros.html" import att_badge, empty with context %}
+<div class="table-responsive"><table class="table table-app table-sm mb-0">
+  <thead><tr><th>التاريخ</th><th>اليوم</th><th>الحالة</th><th>الدخول</th><th>الخروج</th><th>التأخير</th><th>ساعات العمل</th><th>ملاحظات</th><th></th></tr></thead>
+  <tbody>{% set days = ['الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت','الأحد'] %}
+  {% for r in (summary or att).records %}
+    <tr><td>{{ r.work_date|dt }}</td><td>{{ days[r.work_date.weekday()] }}</td><td>{{ att_badge(r.status) }}</td>
+      <td>{{ r.check_in|dt('%H:%M') }}</td><td>{{ r.check_out|dt('%H:%M') }}</td>
+      <td>{{ r.late_minutes|minutes if r.late_minutes else '—' }}</td><td>{{ r.worked_minutes|minutes if r.worked_minutes else '—' }}</td>
+      <td class="small">{{ r.notes or '' }}</td>
+      <td>{% if r.history and current_user.has_perm('attendance.view') %}<a href="{{ url_for('attendance.history', att_id=r.id) }}" class="small" title="سجل التعديلات"><i class="bi bi-clock-history"></i> {{ r.history|length }}</a>{% endif %}</td></tr>
+  {% else %}{{ empty(9, 'لا توجد سجلات لهذا الشهر') }}{% endfor %}</tbody></table></div>

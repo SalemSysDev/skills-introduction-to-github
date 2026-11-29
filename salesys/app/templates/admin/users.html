@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf, empty with context %}
+{% block title %}المستخدمون{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header"><form class="filter-bar" method="get">
+    <div><input name="q" value="{{ request.args.q or '' }}" class="form-control form-control-sm" placeholder="بحث"></div><button class="btn btn-sm btn-primary">بحث</button>
+    <button type="button" class="btn btn-sm btn-success ms-auto" data-bs-toggle="modal" data-bs-target="#userModal" data-title="مستخدم جديد"><i class="bi bi-person-plus"></i> مستخدم جديد</button></form></div>
+  <div class="table-responsive"><table class="table table-app table-hover table-sortable">
+    <thead><tr><th>#</th><th>اسم المستخدم</th><th>الاسم</th><th>الدور</th><th>الموظف المرتبط</th><th>آخر دخول</th><th>الحالة</th><th class="no-sort"></th></tr></thead>
+    <tbody>{% for u in users %}<tr><td>{{ u.id }}</td><td class="fw-semibold">{{ u.username }}</td><td>{{ u.full_name }}</td>
+      <td><span class="badge badge-soft-{{ 'danger' if u.role.is_super else 'info' }}">{{ u.role.name }}</span></td>
+      <td>{{ u.employee.full_name if u.employee else '—' }}</td><td>{{ u.last_login_at|dt }}</td>
+      <td>{{ '<span class="badge badge-soft-success">نشط</span>'|safe if u.active else '<span class="badge badge-soft-secondary">موقوف</span>'|safe }}{% if u.locked_until and u.locked_until > now %} <span class="badge badge-soft-warning">مقفل مؤقتاً</span>{% endif %}</td>
+      <td><button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#userModal" data-title="تعديل المستخدم"
+        data-fill='{{ {"id": u.id, "username": u.username, "full_name": u.full_name, "email": u.email or "", "role_id": u.role_id, "employee_id": u.employee_id or "", "active": 1 if u.active else 0}|tojson|forceescape }}'><i class="bi bi-pencil"></i></button></td></tr>
+    {% else %}{{ empty(8) }}{% endfor %}</tbody></table></div>
+</div>
+<div class="modal fade" id="userModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><form method="post" action="{{ url_for('admin.save_user') }}" autocomplete="off">{{ csrf() }}<input type="hidden" name="id" data-clear>
+  <div class="modal-header"><h5 class="modal-title">مستخدم</h5><button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><div class="row g-3">
+    <div class="col-6"><label class="form-label">اسم المستخدم *</label><input name="username" class="form-control" required maxlength="64" pattern="[A-Za-z0-9_.]+" title="حروف إنجليزية وأرقام و _ . فقط"></div>
+    <div class="col-6"><label class="form-label">كلمة المرور <small class="text-muted">(اتركها فارغة لعدم التغيير)</small></label><input name="password" type="password" minlength="6" class="form-control" autocomplete="new-password"></div>
+    <div class="col-12"><label class="form-label">الاسم الكامل *</label><input name="full_name" class="form-control" required maxlength="128"></div>
+    <div class="col-12"><label class="form-label">البريد الإلكتروني</label><input name="email" type="email" class="form-control" maxlength="128"></div>
+    <div class="col-6"><label class="form-label">الدور *</label><select name="role_id" class="form-select" required>{% for r in roles %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></div>
+    <div class="col-6"><label class="form-label">الموظف المرتبط</label><select name="employee_id" class="form-select"><option value="">— بدون —</option>
+      {% for e in employees %}<option value="{{ e.id }}">{{ e.full_name }}{{ ' (مرتبط)' if e.id in linked }}</option>{% endfor %}</select></div>
+    <div class="col-12"><div class="form-check"><input type="hidden" name="active" value="0"><input class="form-check-input" type="checkbox" name="active" value="1" id="uA" checked><label class="form-check-label" for="uA">الحساب نشط</label></div></div>
+    <div class="col-12"><small class="text-muted">ربط المستخدم بموظف يتيح له تسجيل الحضور ومشاهدة راتبه، ويربط مبيعاته بسجل الموظف.</small></div>
+  </div></div>
+  <div class="modal-footer"><button class="btn btn-primary">حفظ</button></div></form></div></div></div>
+{% endblock %}

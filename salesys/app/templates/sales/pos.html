@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+{% block title %}{{ 'تعديل الفاتورة ' ~ edit_sale.invoice_no if edit_sale else 'نقطة البيع' }}{% endblock %}
+{% block content %}
+{% if not my_open_shift and settings('require_shift_for_cash') %}
+<div class="alert alert-warning d-flex align-items-center gap-2"><i class="bi bi-exclamation-triangle fs-5"></i>
+  <div>لا توجد وردية صندوق مفتوحة باسمك؛ لن تتمكن من البيع النقدي. {% if current_user.has_perm('cash.operate') %}<a href="{{ url_for('cash.index') }}">افتح وردية الآن</a>{% endif %}</div></div>
+{% endif %}
+{% if edit_sale %}
+<div class="alert alert-info"><i class="bi bi-pencil-square"></i> أنت تعدّل الفاتورة <b>{{ edit_sale.invoice_no }}</b>. عند الحفظ سيتم إلغاء الفاتورة الأصلية بقيد عكسي وإصدار فاتورة بديلة مرتبطة بها.</div>
+{% endif %}
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card mb-3"><div class="card-body">
+      <div class="position-relative">
+        <div class="input-group input-group-lg">
+          <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
+          <input id="search" class="form-control" placeholder="ابحث بالاسم أو امسح الباركود ثم Enter" autocomplete="off" autofocus>
+        </div>
+        <div id="results" class="list-group position-absolute w-100 shadow pos-results d-none" style="z-index:10"></div>
+      </div>
+    </div></div>
+    <div class="card"><div class="card-header d-flex">بنود الفاتورة <span class="badge badge-soft-info ms-2" id="itemsCount">0</span>
+      <button class="btn btn-sm btn-outline-danger ms-auto" id="clearCart" type="button"><i class="bi bi-trash"></i> تفريغ</button></div>
+      <div class="table-responsive"><table class="table table-app pos-cart mb-0">
+        <thead><tr><th>المنتج</th><th>سعر الوحدة</th><th>الكمية</th><th>الإجمالي</th><th></th></tr></thead>
+        <tbody id="cart"></tbody></table></div>
+      <div id="emptyCart" class="empty-state"><i class="bi bi-cart"></i>أضف منتجات للبدء</div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card position-sticky" style="top:80px"><div class="card-body">
+      <div class="mb-3"><label class="form-label fw-semibold">طريقة الدفع</label>
+        <div class="row g-2">
+          {% for k, icon, label in [('cash','bi-cash','نقدي'),('card','bi-credit-card','بطاقة'),('credit','bi-hourglass-split','آجل')] %}
+          {% if k != 'credit' or current_user.has_perm('sales.credit') %}
+          <div class="col pay-option"><input type="radio" name="pm" id="pm_{{ k }}" value="{{ k }}" {{ 'checked' if (edit_sale and edit_sale.payment_method == k) or (not edit_sale and k == 'cash') }}>
+            <label for="pm_{{ k }}"><i class="bi {{ icon }} d-block fs-4"></i>{{ label }}</label></div>
+          {% endif %}{% endfor %}
+        </div></div>
+      <div class="mb-3"><label class="form-label">العميل <span id="custReq" class="text-danger d-none">*</span></label>
+        <select id="customer" class="form-select"><option value="">عميل نقدي</option>
+          {% for c in customers %}<option value="{{ c.id }}" {{ 'selected' if edit_sale and edit_sale.customer_id == c.id }}>{{ c.name }}{% if c.phone %} — {{ c.phone }}{% endif %}</option>{% endfor %}</select></div>
+      <div class="row g-2 mb-3">
+        <div class="col-7"><label class="form-label">الخصم</label><input id="discount" type="number" min="0" step="0.01" class="form-control" value="{{ edit_sale.discount_value if edit_sale else 0 }}"></div>
+        <div class="col-5"><label class="form-label">النوع</label><select id="discountType" class="form-select">
+          <option value="amount" {{ 'selected' if edit_sale and edit_sale.discount_type == 'amount' }}>مبلغ</option>
+          <option value="percent" {{ 'selected' if edit_sale and edit_sale.discount_type == 'percent' }}>نسبة %</option></select></div>
+        {% if max_discount is not none %}<div class="col-12"><small class="text-muted">الحد الأقصى للخصم المسموح لك: {{ max_discount }}%</small></div>{% endif %}
+      </div>
+      <div id="paidNowWrap" class="mb-3 d-none"><label class="form-label">دفعة مقدمة نقداً (اختياري)</label>
+        <input id="paidNow" type="number" min="0" step="0.01" class="form-control" value="0"></div>
+      <table class="table table-sm mb-2">
+        <tr><td>المجموع</td><td class="text-start money" id="tSubtotal">0.00</td></tr>
+        <tr><td>الخصم</td><td class="text-start money text-danger" id="tDiscount">0.00</td></tr>
+        <tr><td>الضريبة ({{ tax_rate }}%)</td><td class="text-start money" id="tTax">0.00</td></tr>
+      </table>
+      <div class="text-muted small text-center">الإجمالي المستحق ({{ settings('currency') }})</div>
+      <div class="pos-total mb-2" id="tTotal">0.00</div>
+      <div id="cashWrap" class="row g-2 mb-3">
+        <div class="col-6"><label class="form-label small">المبلغ المستلم</label><input id="received" type="number" min="0" step="0.01" class="form-control"></div>
+        <div class="col-6"><label class="form-label small">الباقي للعميل</label><div class="form-control bg-light money fw-bold" id="change">0.00</div></div>
+      </div>
+      <div class="mb-3"><input id="notes" class="form-control form-control-sm" placeholder="ملاحظات (اختياري)" maxlength="255"></div>
+      {% if edit_sale %}<div class="mb-3"><label class="form-label">سبب التعديل *</label><input id="editReason" class="form-control" required></div>{% endif %}
+      <button class="btn btn-primary btn-lg w-100" id="checkout" type="button" disabled><i class="bi bi-check2-circle"></i> {{ 'حفظ التعديل' if edit_sale else 'إتمام البيع' }} <small>(F9)</small></button>
+      <div class="small text-muted mt-2 text-center">تُحسب جميع المبالغ نهائياً في الخادم.</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="modal fade" id="doneModal" tabindex="-1" data-bs-backdrop="static"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+  <div class="modal-body text-center p-4">
+    <i class="bi bi-check-circle-fill text-success" style="font-size:3.5rem"></i>
+    <h4 class="mt-2">تم حفظ الفاتورة</h4>
+    <p class="mb-1">رقم الفاتورة: <b id="doneNo"></b></p>
+    <p class="fs-4 fw-bold money" id="doneTotal"></p>
+    <div class="d-flex gap-2 justify-content-center flex-wrap">
+      <a id="donePrint" class="btn btn-outline-primary" target="_blank"><i class="bi bi-printer"></i> طباعة</a>
+      <a id="donePdf" class="btn btn-outline-secondary" target="_blank"><i class="bi bi-file-pdf"></i> PDF</a>
+      <a id="doneView" class="btn btn-outline-secondary"><i class="bi bi-eye"></i> عرض</a>
+      <a href="{{ url_for('sales.pos') }}" class="btn btn-primary"><i class="bi bi-plus"></i> بيع جديد</a>
+    </div>
+  </div></div></div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const TAX = {{ tax_rate|float }};
+  const EDIT_ID = {{ edit_sale.id if edit_sale else 'null' }};
+  const cart = new Map(); // product_id -> {id,name,price,qty,stock}
+  {% if edit_sale %}{% for it in edit_sale.items %}
+  cart.set({{ it.product_id }}, { id: {{ it.product_id }}, name: {{ it.product_name|tojson }}, price: {{ it.unit_price|string|tojson }}, qty: {{ it.quantity }}, stock: {{ (it.product.quantity + it.quantity) }} });
+  {% endfor %}{% endif %}
+  let token = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/[-.]/g, "");
+  const $ = (id) => document.getElementById(id);
+  const cents = (v) => Math.round(Number(v || 0) * 100);
+  const money = (c) => APP.fmt(c / 100);
+
+  function pm() { return document.querySelector('input[name="pm"]:checked')?.value || "cash"; }
+
+  function totals() {
+    // معاينة فقط — نفس قواعد الخادم (تقريب نصف للأعلى لكل سطر)
+    let sub = 0;
+    cart.forEach((it) => (sub += Math.round(cents(it.price) * it.qty)));
+    const dv = Number($("discount").value || 0);
+    let disc = $("discountType").value === "percent" ? Math.round(sub * dv / 100) : cents(dv);
+    disc = Math.min(Math.max(disc, 0), sub);
+    const tax = Math.round((sub - disc) * TAX / 100);
+    return { sub, disc, tax, total: sub - disc + tax };
+  }
+
+  function render() {
+    const body = $("cart"); body.innerHTML = "";
+    cart.forEach((it) => {
+      const tr = document.createElement("tr");
+      const warn = it.qty > it.stock ? `<div class="small text-danger">المتوفر ${it.stock} فقط</div>` : "";
+      tr.innerHTML = `<td><div class="fw-semibold"></div>${warn}</td>
+        <td><input type="number" step="0.01" min="0" class="form-control form-control-sm price" value="${it.price}"></td>
+        <td><div class="input-group input-group-sm" style="width:130px"><button class="btn btn-outline-secondary dec" type="button">−</button>
+          <input type="number" min="1" class="form-control text-center qty" value="${it.qty}"><button class="btn btn-outline-secondary inc" type="button">+</button></div></td>
+        <td class="money fw-semibold">${money(Math.round(cents(it.price) * it.qty))}</td>
+        <td><button class="btn btn-sm btn-link text-danger rm" type="button"><i class="bi bi-x-lg"></i></button></td>`;
+      tr.querySelector(".fw-semibold").textContent = it.name;
+      tr.querySelector(".price").addEventListener("change", (e) => { it.price = Math.max(0, Number(e.target.value || 0)).toFixed(2); render(); });
+      tr.querySelector(".qty").addEventListener("change", (e) => { it.qty = Math.max(1, parseInt(e.target.value || 1)); render(); });
+      tr.querySelector(".inc").addEventListener("click", () => { it.qty++; render(); });
+      tr.querySelector(".dec").addEventListener("click", () => { if (it.qty > 1) { it.qty--; render(); } });
+      tr.querySelector(".rm").addEventListener("click", () => { cart.delete(it.id); render(); });
+      body.appendChild(tr);
+    });
+    $("emptyCart").classList.toggle("d-none", cart.size > 0);
+    $("itemsCount").textContent = cart.size;
+    const t = totals();
+    $("tSubtotal").textContent = money(t.sub); $("tDiscount").textContent = money(t.disc);
+    $("tTax").textContent = money(t.tax); $("tTotal").textContent = money(t.total);
+    const rec = cents($("received").value);
+    $("change").textContent = rec ? money(Math.max(rec - t.total, 0)) : "0.00";
+    $("checkout").disabled = cart.size === 0;
+    const isCredit = pm() === "credit";
+    $("paidNowWrap").classList.toggle("d-none", !isCredit);
+    $("custReq").classList.toggle("d-none", !isCredit);
+    $("cashWrap").classList.toggle("d-none", pm() !== "cash");
+  }
+
+  function add(p) {
+    const ex = cart.get(p.id);
+    if (ex) ex.qty++;
+    else cart.set(p.id, { id: p.id, name: p.name, price: p.price, qty: 1, stock: p.qty });
+    if (p.qty <= 0) APP.toast(`تنبيه: «${p.name}» غير متوفر في المخزون`, "warning");
+    render();
+  }
+
+  // البحث
+  let timer, results = [], active = -1;
+  const box = $("results"), search = $("search");
+  async function doSearch(q) {
+    const r = await fetch("{{ url_for('products.api_search') }}?q=" + encodeURIComponent(q));
+    results = await r.json(); active = results.length ? 0 : -1;
+    box.innerHTML = "";
+    results.forEach((p, i) => {
+      const a = document.createElement("button");
+      a.type = "button";
+      a.className = "list-group-item list-group-item-action pos-result d-flex justify-content-between" + (i === 0 ? " active" : "");
+      a.innerHTML = `<span><span class="fw-semibold n"></span> <small class="text-muted s"></small></span><span><span class="money">${APP.fmt(p.price)}</span>
+        <span class="badge ${p.low ? "badge-soft-danger" : "badge-soft-success"} ms-2">${p.qty}</span></span>`;
+      a.querySelector(".n").textContent = p.name; a.querySelector(".s").textContent = p.sku;
+      a.addEventListener("click", () => { add(p); closeResults(); });
+      box.appendChild(a);
+    });
+    box.classList.toggle("d-none", results.length === 0);
+  }
+  function closeResults() { box.classList.add("d-none"); search.value = ""; search.focus(); }
+  search.addEventListener("input", () => { clearTimeout(timer); const q = search.value.trim(); if (!q) return box.classList.add("d-none"); timer = setTimeout(() => doSearch(q), 200); });
+  search.addEventListener("keydown", async (e) => {
+    const items = box.querySelectorAll(".pos-result");
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); if (!items.length) return;
+      items[active]?.classList.remove("active");
+      active = (active + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items[active].classList.add("active");
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const q = search.value.trim(); if (!q) return;
+      clearTimeout(timer); await doSearch(q);
+      if (results.length === 1 || (results.length && active >= 0)) { add(results[Math.max(active, 0)]); closeResults(); }
+    } else if (e.key === "Escape") closeResults();
+  });
+  document.addEventListener("click", (e) => { if (!box.contains(e.target) && e.target !== search) box.classList.add("d-none"); });
+
+  ["discount", "discountType", "received"].forEach((id) => $(id).addEventListener("input", render));
+  document.querySelectorAll('input[name="pm"]').forEach((r) => r.addEventListener("change", render));
+  $("clearCart").addEventListener("click", () => { cart.clear(); render(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "F9") { e.preventDefault(); $("checkout").click(); } });
+
+  $("checkout").addEventListener("click", async () => {
+    if (!cart.size) return;
+    const method = pm();
+    if (method === "credit" && !$("customer").value) return APP.toast("البيع الآجل يتطلب اختيار العميل", "danger");
+    const t = totals();
+    if (method === "cash" && $("received").value && cents($("received").value) < t.total) return APP.toast("المبلغ المستلم أقل من الإجمالي", "danger");
+    const body = {
+      items: [...cart.values()].map((it) => ({ product_id: it.id, quantity: it.qty, unit_price: it.price })),
+      payment_method: method, customer_id: $("customer").value || null,
+      discount_type: $("discountType").value, discount_value: $("discount").value || "0",
+      paid_now: method === "credit" ? ($("paidNow").value || "0") : "0",
+      notes: $("notes").value, request_token: token,
+    };
+    if (EDIT_ID) { body.edit_sale_id = EDIT_ID; body.edit_reason = $("editReason").value; }
+    const btn = $("checkout"); btn.disabled = true; const label = btn.innerHTML;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> جارٍ الحفظ...';
+    try {
+      const res = await APP.postJSON("{{ url_for('sales.api_create') }}", body);
+      if (!res.ok) { APP.toast(res.error || "تعذر حفظ الفاتورة", "danger"); return; }
+      $("doneNo").textContent = res.invoice_no; $("doneTotal").textContent = APP.fmt(res.total);
+      $("donePrint").href = res.print_url; $("donePdf").href = res.print_url.replace("/print", "/pdf"); $("doneView").href = res.view_url;
+      new bootstrap.Modal($("doneModal")).show();
+      cart.clear(); render();
+      token = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/[-.]/g, "");
+    } catch (err) { APP.toast("تعذر الاتصال بالخادم", "danger"); }
+    finally { btn.innerHTML = label; btn.disabled = cart.size === 0; }
+  });
+  render();
+})();
+</script>
+{% endblock %}

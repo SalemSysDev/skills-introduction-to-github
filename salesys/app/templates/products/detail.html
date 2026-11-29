@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import stat, empty with context %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block content %}
+<div class="d-flex gap-2 mb-3 flex-wrap">
+  <a href="{{ url_for('products.index') }}" class="btn btn-light btn-sm"><i class="bi bi-arrow-right"></i> المنتجات</a>
+  {% if current_user.has_perm('inventory.adjust') %}
+  <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#stockModal" data-action="{{ url_for('products.adjust', pid=p.id) }}" data-name="{{ p.name }}" data-qty="{{ p.quantity }}"><i class="bi bi-arrow-left-right"></i> حركة مخزون</button>
+  {% endif %}
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-md-3">{{ stat('الكمية المتوفرة', p.quantity ~ ' ' ~ p.unit, 'bi-box', 'red' if p.is_low_stock else 'green', 'حد إعادة الطلب ' ~ p.min_stock, money=False) }}</div>
+  <div class="col-md-3">{{ stat('سعر الشراء (متوسط)', p.cost_price, 'bi-cart', 'gray') }}</div>
+  <div class="col-md-3">{{ stat('سعر البيع', p.sale_price, 'bi-tag', 'blue', 'هامش ' ~ ((p.sale_price - p.cost_price)|money)) }}</div>
+  <div class="col-md-3">{{ stat('قيمة المخزون', p.cost_price * p.quantity, 'bi-cash', 'teal') }}</div>
+</div>
+<div class="card"><div class="card-header">سجل حركة المخزون (آخر 100 حركة)</div>
+  <div class="table-responsive"><table class="table table-app table-sm">
+    <thead><tr><th>#</th><th>التاريخ</th><th>النوع</th><th>الكمية</th><th>الرصيد بعد الحركة</th><th>تكلفة الوحدة</th><th>المرجع / ملاحظة</th><th>المستخدم</th></tr></thead>
+    <tbody>{% for m in moves %}
+      <tr><td>{{ m.id }}</td><td>{{ m.created_at|dt }}</td><td>{{ m.type_label }}</td>
+        <td class="fw-bold {{ 'text-success' if m.quantity > 0 else 'text-danger' }} num">{{ '%+d'|format(m.quantity) }}</td>
+        <td>{{ m.balance_after }}</td><td class="money">{{ m.unit_cost|money }}</td>
+        <td>{% if m.reference_type == 'sale' %}<a href="{{ url_for('sales.view', sale_id=m.reference_id) }}">{{ m.note }}</a>{% else %}{{ m.note or '' }}{% endif %}</td>
+        <td>{{ m.user.full_name if m.user else '' }}</td></tr>
+    {% else %}{{ empty(8) }}{% endfor %}</tbody></table></div></div>
+{% include "products/_modals.html" %}
+{% endblock %}

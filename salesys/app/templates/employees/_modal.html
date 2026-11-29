@@ -1,0 +1,21 @@
+{% from "partials/macros.html" import csrf with context %}
+<div class="modal fade" id="employeeModal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content">
+  <form method="post" action="{{ url_for('employees.save') }}">{{ csrf() }}<input type="hidden" name="id" data-clear>
+    <div class="modal-header"><h5 class="modal-title">موظف جديد</h5><button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><div class="row g-3">
+      <div class="col-md-3"><label class="form-label">الرقم الوظيفي *</label><input name="emp_no" class="form-control" required maxlength="32"></div>
+      <div class="col-md-5"><label class="form-label">الاسم الكامل *</label><input name="full_name" class="form-control" required maxlength="128"></div>
+      <div class="col-md-4"><label class="form-label">رقم الهاتف</label><input name="phone" class="form-control" maxlength="32"></div>
+      <div class="col-md-4"><label class="form-label">رقم الهوية</label><input name="national_id" class="form-control" maxlength="32"></div>
+      <div class="col-md-4"><label class="form-label">الوظيفة *</label><input name="job_title" class="form-control" required maxlength="64" list="jobs">
+        <datalist id="jobs"><option>كاشير</option><option>مشرف مبيعات</option><option>أمين مستودع</option><option>محاسب</option><option>مندوب مبيعات</option></datalist></div>
+      <div class="col-md-4"><label class="form-label">تاريخ التعيين *</label><input name="hire_date" type="date" class="form-control" required></div>
+      <div class="col-md-4"><label class="form-label">الراتب الأساسي *</label><input name="basic_salary" type="number" min="0" step="0.01" class="form-control" required></div>
+      <div class="col-md-4"><label class="form-label">البدلات الشهرية الثابتة</label><input name="allowances" type="number" min="0" step="0.01" class="form-control" value="0"></div>
+      <div class="col-md-4"><label class="form-label">الحالة</label><select name="status" class="form-select">
+        {% for k, v in EMPLOYEE_STATUSES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div class="col-12"><label class="form-label">ملاحظات</label><textarea name="notes" class="form-control" rows="2"></textarea></div>
+      <div class="col-12"><small class="text-muted">الصلاحيات تُحدد عبر ربط الموظف بحساب مستخدم ودور من شاشة «المستخدمون». إيقاف الموظف أو استقالته يوقف حسابه تلقائياً.</small></div>
+    </div></div>
+    <div class="modal-footer"><button class="btn btn-primary">حفظ</button></div>
+  </form></div></div></div>

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import stat, sale_status, pay_badge, empty with context %}
+{% block title %}العميل: {{ c.name }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('customers.index') }}" class="btn btn-light btn-sm mb-3"><i class="bi bi-arrow-right"></i> العملاء</a>
+<div class="row g-3 mb-3">
+  <div class="col-md-4">{{ stat('الرصيد المستحق', balance, 'bi-hourglass-split', 'amber') }}</div>
+  <div class="col-md-4">{{ stat('عدد الفواتير', sales|length, 'bi-receipt', 'blue', money=False) }}</div>
+  <div class="col-md-4">{{ stat('الهاتف', c.phone or '—', 'bi-telephone', 'gray', c.address or '', money=False) }}</div>
+</div>
+<div class="card mb-3"><div class="card-header">فواتير العميل</div><div class="table-responsive"><table class="table table-app">
+  <thead><tr><th>الفاتورة</th><th>التاريخ</th><th>الدفع</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th></tr></thead>
+  <tbody>{% for s in sales %}<tr><td><a href="{{ url_for('sales.view', sale_id=s.id) }}">{{ s.invoice_no }}</a></td><td>{{ s.sale_date|dt }}</td><td>{{ pay_badge(s.payment_method) }}</td>
+    <td class="money">{{ s.total|money }}</td><td class="money">{{ s.paid_amount|money }}</td><td class="money fw-bold">{{ s.due_amount|money }}</td><td>{{ sale_status(s) }}</td></tr>
+  {% else %}{{ empty(7) }}{% endfor %}</tbody></table></div></div>
+<div class="card"><div class="card-header">سجل التحصيلات</div><div class="table-responsive"><table class="table table-app">
+  <thead><tr><th>التاريخ</th><th>الفاتورة</th><th>المبلغ</th><th>الطريقة</th><th>الحالة</th></tr></thead>
+  <tbody>{% for p in payments %}<tr><td>{{ p.created_at|dt }}</td><td>{{ p.sale.invoice_no }}</td><td class="money">{{ p.amount|money }}</td>
+    <td>{{ 'نقدي' if p.method == 'cash' else 'بطاقة' }}</td><td>{{ 'معكوس' if p.status == 'reversed' else 'فعّال' }}</td></tr>
+  {% else %}{{ empty(5) }}{% endfor %}</tbody></table></div></div>
+{% endblock %}

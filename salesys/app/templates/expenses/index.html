@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf, token, pager, empty, date_filter with context %}
+{% block title %}المصروفات{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-md-4"><div class="card p-3 h-100"><div class="text-muted small">إجمالي المصروفات المعتمدة للفترة</div><div class="fs-3 fw-bold text-danger money">{{ total|money }}</div></div></div>
+  <div class="col-md-8"><div class="card p-3 h-100"><div class="d-flex flex-wrap gap-3">{% for c, a in by_cat %}<div><div class="small text-muted">{{ c }}</div><div class="fw-semibold money">{{ a|money }}</div></div>{% else %}<span class="text-muted">لا توجد مصروفات</span>{% endfor %}</div></div></div>
+</div>
+<div class="card">
+  <div class="card-header"><form class="filter-bar" method="get">{{ date_filter(d_from, d_to) }}
+    <div><label class="form-label small mb-1">التصنيف</label><select name="category" class="form-select form-select-sm"><option value="">الكل</option>{% for c in categories %}<option {{ 'selected' if request.args.category == c }}>{{ c }}</option>{% endfor %}</select></div>
+    <button class="btn btn-sm btn-primary">عرض</button>
+    {% if current_user.has_perm('expenses.manage') %}<button type="button" class="btn btn-sm btn-success ms-auto" data-bs-toggle="modal" data-bs-target="#expModal" data-title="تسجيل مصروف"><i class="bi bi-plus-lg"></i> مصروف جديد</button>{% endif %}
+  </form></div>
+  <div class="table-responsive"><table class="table table-app table-hover table-sortable">
+    <thead><tr><th>#</th><th>التاريخ</th><th>التصنيف</th><th>الوصف</th><th>الطريقة</th><th>المبلغ</th><th>المسجل</th><th>الحالة</th><th class="no-sort"></th></tr></thead>
+    <tbody>{% for e in page.items %}<tr class="{{ 'text-muted text-decoration-line-through' if e.status != 'active' }}"><td>{{ e.id }}</td><td>{{ e.expense_date|dt }}</td><td>{{ e.category }}</td><td>{{ e.description }}</td>
+      <td>{{ 'نقدي' if e.payment_method == 'cash' else 'بنكي' }}{% if e.shift_id %} <a class="small" href="{{ url_for('cash.shift', shift_id=e.shift_id) }}">#{{ e.shift_id }}</a>{% endif %}</td>
+      <td class="money fw-semibold">{{ e.amount|money }}</td><td>{{ e.user.full_name if e.user else '' }}</td>
+      <td>{% if e.status == 'active' %}<span class="badge badge-soft-success">معتمد</span>{% else %}<span class="badge badge-soft-danger" title="{{ e.cancel_reason }}">ملغى</span>{% endif %}</td>
+      <td>{% if e.status == 'active' and current_user.has_perm('expenses.manage') %}<form method="post" action="{{ url_for('expenses.cancel', eid=e.id) }}" data-confirm="إلغاء المصروف؟ سيُسجّل قيد عكسي في الصندوق إن كان نقدياً." data-reason="سبب الإلغاء">{{ csrf() }}<button class="btn btn-sm btn-outline-danger"><i class="bi bi-x"></i></button></form>{% endif %}</td></tr>
+    {% else %}{{ empty(9) }}{% endfor %}</tbody></table></div>
+  {{ pager(page, 'expenses.index') }}
+</div>
+{% if current_user.has_perm('expenses.manage') %}
+<div class="modal fade" id="expModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><form method="post" action="{{ url_for('expenses.create') }}">{{ csrf() }}{{ token() }}
+  <div class="modal-header"><h5 class="modal-title">مصروف</h5><button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><div class="row g-3">
+    <div class="col-6"><label class="form-label">التصنيف *</label><input name="category" class="form-control" list="expcats" required maxlength="64"><datalist id="expcats">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</datalist></div>
+    <div class="col-6"><label class="form-label">المبلغ *</label><input name="amount" type="number" step="0.01" min="0.01" class="form-control" required></div>
+    <div class="col-6"><label class="form-label">التاريخ</label><input name="expense_date" type="date" value="{{ today }}" class="form-control"></div>
+    <div class="col-6"><label class="form-label">طريقة الدفع</label><select name="payment_method" class="form-select"><option value="cash">نقدي من ورديتي</option><option value="bank">بنكي / خارج الصندوق</option></select></div>
+    <div class="col-12"><label class="form-label">الوصف *</label><input name="description" class="form-control" required maxlength="255"></div>
+  </div></div>
+  <div class="modal-footer"><button class="btn btn-primary">حفظ</button></div></form></div></div></div>
+{% endif %}
+{% endblock %}

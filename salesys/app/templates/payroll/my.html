@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import salary_badge, empty with context %}
+{% block title %}راتبي وكشف حسابي{% endblock %}
+{% block content %}
+<div class="card mb-3"><div class="card-header">كشوف الرواتب المعتمدة</div><div class="table-responsive"><table class="table table-app mb-0">
+  <thead><tr><th>الشهر</th><th>الإجمالي</th><th>الاستقطاعات</th><th>الصافي</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th><th></th></tr></thead>
+  <tbody>{% for s in salaries %}<tr><td>{{ s.period_label }}</td><td class="money">{{ s.gross|money }}</td><td class="money text-danger">{{ s.total_deductions|money }}</td>
+    <td class="money fw-bold">{{ s.net_salary|money }}</td><td class="money">{{ s.paid_amount|money }}</td><td class="money">{{ s.remaining|money }}</td><td>{{ salary_badge(s.status) }}</td>
+    <td class="text-nowrap"><a class="btn btn-sm btn-light" href="{{ url_for('payroll.view', sid=s.id) }}"><i class="bi bi-eye"></i></a> <a class="btn btn-sm btn-light" target="_blank" href="{{ url_for('payroll.pdf', sid=s.id) }}"><i class="bi bi-file-pdf"></i></a></td></tr>
+  {% else %}{{ empty(8, 'لا توجد كشوف معتمدة بعد') }}{% endfor %}</tbody></table></div></div>
+<div class="card"><div class="card-header">السلف</div><div class="table-responsive"><table class="table table-app mb-0">
+  <thead><tr><th>التاريخ</th><th>المبلغ</th><th>القسط الشهري</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th></tr></thead>
+  <tbody>{% for a in advances %}<tr><td>{{ a.advance_date|dt }}</td><td class="money">{{ a.amount|money }}</td><td class="money">{{ a.monthly_installment|money }}</td><td class="money">{{ a.repaid_amount|money }}</td><td class="money fw-bold">{{ a.remaining|money }}</td>
+    <td>{{ {'active':'نشطة','settled':'مسددة','cancelled':'ملغاة'}[a.status] }}</td></tr>
+  {% else %}{{ empty(6, 'لا توجد سلف') }}{% endfor %}</tbody></table></div></div>
+{% endblock %}

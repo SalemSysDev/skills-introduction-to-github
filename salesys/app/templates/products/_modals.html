@@ -1,0 +1,69 @@
+{% from "partials/macros.html" import csrf with context %}
+{% if current_user.has_perm('products.manage') %}
+<div class="modal fade" id="productModal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content">
+  <form method="post" action="{{ url_for('products.save') }}">
+    {{ csrf() }}<input type="hidden" name="id" data-clear>
+    <div class="modal-header"><h5 class="modal-title">إضافة منتج</h5><button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><div class="row g-3">
+      <div class="col-md-6"><label class="form-label">اسم المنتج *</label><input name="name" class="form-control" required maxlength="128"></div>
+      <div class="col-md-3"><label class="form-label">الرمز (SKU) *</label><input name="sku" class="form-control" required maxlength="32"></div>
+      <div class="col-md-3"><label class="form-label">الباركود</label><input name="barcode" class="form-control" maxlength="64"></div>
+      <div class="col-md-4"><label class="form-label">التصنيف</label>
+        <select name="category_id" class="form-select"><option value="">— بدون —</option>
+          {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-2"><label class="form-label">الوحدة</label><input name="unit" class="form-control" value="قطعة" maxlength="16"></div>
+      <div class="col-md-3"><label class="form-label">سعر الشراء *</label><input name="cost_price" type="number" step="0.01" min="0" class="form-control" required></div>
+      <div class="col-md-3"><label class="form-label">سعر البيع *</label><input name="sale_price" type="number" step="0.01" min="0" class="form-control" required></div>
+      <div class="col-md-3"><label class="form-label">حد إعادة الطلب</label><input name="min_stock" type="number" min="0" class="form-control" value="5"></div>
+      <div class="col-md-3" data-show-new><label class="form-label">الكمية الافتتاحية</label><input name="opening_qty" type="number" min="0" class="form-control" value="0"></div>
+      <div class="col-md-3 d-flex align-items-end"><div class="form-check"><input type="hidden" name="is_active" value="0">
+        <input class="form-check-input" type="checkbox" name="is_active" value="1" id="pActive" checked><label class="form-check-label" for="pActive">منتج نشط</label></div></div>
+      <div class="col-12"><small class="text-muted">تعديل الكميات يتم عبر «حركة مخزون» فقط للحفاظ على سجل الحركة.</small></div>
+    </div></div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">إلغاء</button><button class="btn btn-primary">حفظ</button></div>
+  </form>
+</div></div></div>
+{% endif %}
+{% if current_user.has_perm('inventory.adjust') %}
+<div class="modal fade" id="stockModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" id="stockForm" data-keep>
+    {{ csrf() }}
+    <div class="modal-header"><h5 class="modal-title">حركة مخزون</h5><button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <div class="alert alert-light border py-2 mb-3"><span id="stockProductName" class="fw-bold"></span> — الرصيد الحالي: <span id="stockCurrent" class="fw-bold"></span></div>
+      <div class="mb-3"><label class="form-label">نوع الحركة</label>
+        <select name="movement_type" class="form-select" id="stockType">
+          <option value="purchase">إدخال (شراء) — يحدّث متوسط التكلفة</option>
+          <option value="stock_in">إدخال (أخرى)</option>
+          <option value="stock_out">إخراج</option>
+          <option value="damage">تالف</option>
+          <option value="adjustment">تسوية جرد (إدخال الكمية الفعلية)</option>
+        </select></div>
+      <div class="row g-3">
+        <div class="col-6"><label class="form-label" id="qtyLabel">الكمية</label><input name="quantity" type="number" min="0" class="form-control" required></div>
+        <div class="col-6" id="costWrap"><label class="form-label">تكلفة الوحدة</label><input name="unit_cost" type="number" step="0.01" min="0" class="form-control"></div>
+        <div class="col-12"><label class="form-label">ملاحظة / المرجع</label><input name="note" class="form-control" maxlength="255" placeholder="رقم فاتورة المورد، سبب الإخراج..."></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">إلغاء</button><button class="btn btn-primary">تسجيل الحركة</button></div>
+  </form>
+</div></div></div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const modal = document.getElementById("stockModal");
+  const form = document.getElementById("stockForm");
+  const type = document.getElementById("stockType");
+  const sync = () => {
+    document.getElementById("costWrap").classList.toggle("d-none", type.value !== "purchase");
+    document.getElementById("qtyLabel").textContent = type.value === "adjustment" ? "الكمية الفعلية بعد الجرد" : "الكمية";
+  };
+  type.addEventListener("change", sync);
+  modal.addEventListener("show.bs.modal", (e) => {
+    const b = e.relatedTarget; form.reset(); sync();
+    form.action = b.dataset.action;
+    document.getElementById("stockProductName").textContent = b.dataset.name;
+    document.getElementById("stockCurrent").textContent = b.dataset.qty;
+  });
+});
+</script>
+{% endif %}

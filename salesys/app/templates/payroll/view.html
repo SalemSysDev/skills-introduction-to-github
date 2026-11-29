@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf, token, salary_badge with context %}
+{% block title %}كشف راتب {{ s.employee.full_name }} — {{ s.period_label }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% if current_user.has_perm('payroll.view') %}<a href="{{ url_for('payroll.index', year=s.period_year, month=s.period_month) }}" class="btn btn-light btn-sm"><i class="bi bi-arrow-right"></i> رواتب الشهر</a>{% endif %}
+  <a href="{{ url_for('payroll.pdf', sid=s.id) }}" target="_blank" class="btn btn-sm btn-outline-secondary"><i class="bi bi-file-pdf"></i> تصدير PDF</a>
+  <button onclick="window.print()" class="btn btn-sm btn-outline-secondary no-print"><i class="bi bi-printer"></i> طباعة</button>
+  {% if current_user.has_perm('payroll.manage') %}
+    {% if s.status == 'draft' %}
+    <form method="post" action="{{ url_for('payroll.approve', sid=s.id) }}" data-confirm="اعتماد كشف الراتب؟ سيُعاد حسابه لحظة الاعتماد وتُقفل بيانات الشهر." data-confirm-class="btn-success">{{ csrf() }}
+      <button class="btn btn-sm btn-success"><i class="bi bi-check2-circle"></i> اعتماد</button></form>
+    {% elif s.status in ['approved', 'paid'] and s.paid_amount == 0 %}
+    <form method="post" action="{{ url_for('payroll.unapprove', sid=s.id) }}" data-confirm="إلغاء اعتماد الكشف وإرجاعه إلى مسودة؟" data-reason="سبب إلغاء الاعتماد" data-confirm-class="btn-warning">{{ csrf() }}
+      <button class="btn btn-sm btn-outline-warning"><i class="bi bi-arrow-counterclockwise"></i> إلغاء الاعتماد</button></form>
+    {% endif %}
+  {% endif %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card mb-3"><div class="card-header d-flex">كشف راتب شهر {{ s.period_label }} <span class="ms-auto">{{ salary_badge(s.status) }}</span></div>
+      <div class="card-body"><div class="row g-3">
+        <div class="col-md-6"><h6 class="text-success">الاستحقاقات</h6><table class="table table-sm kv-table">
+          <tr><th>الراتب الأساسي</th><td class="money">{{ s.basic_salary|money }}</td></tr>
+          <tr><th>البدلات</th><td class="money">{{ s.allowances|money }}</td></tr>
+          <tr><th>المكافآت</th><td class="money">{{ s.bonuses|money }}</td></tr>
+          <tr class="fw-bold"><th>الإجمالي</th><td class="money">{{ s.gross|money }}</td></tr></table></div>
+        <div class="col-md-6"><h6 class="text-danger">الاستقطاعات</h6><table class="table table-sm kv-table">
+          <tr><th>خصم الغياب ({{ s.absent_unexcused_days }} يوم)</th><td class="money">{{ s.absence_deduction|money }}</td></tr>
+          <tr><th>خصم التأخير ({{ s.late_minutes }} د / {{ s.late_count }} مرة)</th><td class="money">{{ s.late_deduction|money }}</td></tr>
+          <tr><th>خصومات إدارية</th><td class="money">{{ s.other_deductions|money }}</td></tr>
+          <tr><th>أقساط السلف</th><td class="money">{{ s.advances_deduction|money }}</td></tr>
+          <tr class="fw-bold"><th>الإجمالي</th><td class="money">{{ s.total_deductions|money }}</td></tr></table></div>
+      </div>
+      <div class="d-flex justify-content-around text-center border-top pt-3 flex-wrap gap-3">
+        <div><div class="text-muted small">صافي الراتب المستحق</div><div class="fs-3 fw-bold text-primary money">{{ s.net_salary|money }}</div></div>
+        <div><div class="text-muted small">المبلغ المدفوع</div><div class="fs-3 fw-bold text-success money">{{ s.paid_amount|money }}</div></div>
+        <div><div class="text-muted small">المبلغ المتبقي</div><div class="fs-3 fw-bold text-warning money">{{ s.remaining|money }}</div></div>
+      </div>
+      {% if s.notes %}<div class="alert alert-warning mt-3 mb-0">{{ s.notes }}</div>{% endif %}
+      </div></div>
+    {% if bonuses or deductions or reps %}
+    <div class="card mb-3"><div class="card-header">تفاصيل البنود المتغيرة</div><div class="table-responsive"><table class="table table-app table-sm mb-0">
+      <thead><tr><th>البند</th><th>التاريخ</th><th>السبب</th><th>المبلغ</th></tr></thead><tbody>
+      {% for b in bonuses %}<tr><td>{{ 'مكافأة' if b.bonus_type == 'bonus' else 'بدل' }}</td><td>{{ b.bonus_date|dt }}</td><td>{{ b.reason }}</td><td class="money text-success">+{{ b.amount|money }}</td></tr>{% endfor %}
+      {% for d in deductions %}<tr><td>خصم إداري</td><td>{{ d.deduction_date|dt }}</td><td>{{ d.reason }}</td><td class="money text-danger">-{{ d.amount|money }}</td></tr>{% endfor %}
+      {% for r in reps %}<tr><td>قسط سلفة #{{ r.advance_id }}</td><td>{{ r.advance.advance_date|dt }}</td><td>{{ 'مرحّل' if r.status == 'posted' else 'معلق حتى الاعتماد' }}</td><td class="money text-danger">-{{ r.amount|money }}</td></tr>{% endfor %}
+      </tbody></table></div></div>
+    {% endif %}
+    <div class="card"><div class="card-header">سجل المدفوعات</div><div class="table-responsive"><table class="table table-app table-sm mb-0">
+      <thead><tr><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>بواسطة</th><th>ملاحظة</th></tr></thead>
+      <tbody>{% for p in s.payments %}<tr><td>{{ p.paid_at|dt }}</td><td class="money">{{ p.amount|money }}</td><td>{{ 'نقدي من الصندوق' if p.method == 'cash' else 'تحويل بنكي' }}</td><td>{{ p.paid_by.full_name if p.paid_by else '' }}</td><td>{{ p.note or '' }}</td></tr>
+      {% else %}<tr><td colspan="5" class="text-center text-muted">لا توجد مدفوعات</td></tr>{% endfor %}</tbody></table></div></div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card mb-3"><table class="table kv-table mb-0">
+      <tr><th>الموظف</th><td class="fw-bold">{{ s.employee.full_name }}</td></tr><tr><th>الرقم الوظيفي</th><td>{{ s.employee.emp_no }}</td></tr>
+      <tr><th>الوظيفة</th><td>{{ s.employee.job_title }}</td></tr>
+      <tr><th>أيام العمل المجدولة</th><td>{{ s.working_days }}</td></tr><tr><th>أيام الحضور</th><td>{{ s.present_days }}</td></tr>
+      <tr><th>غياب بعذر / إجازات</th><td>{{ s.absent_excused_days }} / {{ s.leave_days }}</td></tr>
+      {% if s.approved_at %}<tr><th>اعتمد بواسطة</th><td>{{ s.approved_by.full_name if s.approved_by else '' }}<div class="small text-muted">{{ s.approved_at|dt }}</div></td></tr>{% endif %}
+    </table></div>
+    {% if s.status in ['approved', 'partial'] and s.remaining > 0 and current_user.has_perm('payroll.pay') %}
+    <div class="card no-print"><div class="card-header">صرف الراتب</div><div class="card-body">
+      <form method="post" action="{{ url_for('payroll.pay', sid=s.id) }}" data-confirm="تأكيد صرف المبلغ للموظف؟" data-confirm-class="btn-success">{{ csrf() }}{{ token() }}
+        <div class="mb-2"><label class="form-label">المبلغ</label><input name="amount" type="number" step="0.01" min="0.01" max="{{ s.remaining }}" value="{{ s.remaining }}" class="form-control" required></div>
+        <div class="mb-2"><label class="form-label">الطريقة</label><select name="method" class="form-select"><option value="cash">نقدي (من ورديتك المفتوحة)</option><option value="bank">تحويل بنكي</option></select></div>
+        <div class="mb-3"><input name="note" class="form-control" placeholder="ملاحظة / رقم الحوالة"></div>
+        <button class="btn btn-success w-100"><i class="bi bi-cash"></i> صرف</button></form></div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf, empty with context %}
+{% block title %}تصنيفات المنتجات{% endblock %}
+{% block content %}
+<div class="card" style="max-width:800px">
+  <div class="card-header d-flex align-items-center">التصنيفات
+    <button class="btn btn-sm btn-success ms-auto" data-bs-toggle="modal" data-bs-target="#catModal" data-title="تصنيف جديد"><i class="bi bi-plus-lg"></i> تصنيف جديد</button></div>
+  <div class="table-responsive"><table class="table table-app">
+    <thead><tr><th>الاسم</th><th>الوصف</th><th>عدد المنتجات</th><th></th></tr></thead>
+    <tbody>{% for c in categories %}
+      <tr><td class="fw-semibold">{{ c.name }}</td><td>{{ c.description or '' }}</td><td>{{ c.products|length }}</td>
+        <td class="text-end"><button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#catModal" data-title="تعديل التصنيف"
+          data-fill='{{ {"id": c.id, "name": c.name, "description": c.description or ""}|tojson|forceescape }}'><i class="bi bi-pencil"></i></button></td></tr>
+    {% else %}{{ empty(4) }}{% endfor %}</tbody></table></div>
+</div>
+<div class="modal fade" id="catModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <form method="post">{{ csrf() }}<input type="hidden" name="id" data-clear>
+    <div class="modal-header"><h5 class="modal-title">تصنيف</h5><button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <div class="mb-3"><label class="form-label">الاسم *</label><input name="name" class="form-control" required maxlength="64"></div>
+      <div><label class="form-label">الوصف</label><input name="description" class="form-control" maxlength="255"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-primary">حفظ</button></div>
+  </form></div></div></div>
+{% endblock %}

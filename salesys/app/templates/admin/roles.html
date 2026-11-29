@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf with context %}
+{% block title %}الأدوار والصلاحيات{% endblock %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-3">
+    <div class="card"><div class="card-header d-flex">الأدوار <button class="btn btn-sm btn-success ms-auto" data-bs-toggle="modal" data-bs-target="#roleModal" data-title="دور جديد"><i class="bi bi-plus"></i></button></div>
+      <div class="list-group list-group-flush">{% for r in roles %}
+        <a href="{{ url_for('admin.roles', role=r.id) }}" class="list-group-item list-group-item-action {{ 'active' if selected and r.id == selected.id }}">{{ r.name }}
+          {% if r.is_super %}<span class="badge bg-danger float-start">كامل</span>{% endif %}</a>{% endfor %}</div></div>
+  </div>
+  <div class="col-lg-9">
+    {% if selected %}
+    <form method="post">{{ csrf() }}<input type="hidden" name="id" value="{{ selected.id }}">
+      <div class="card mb-3"><div class="card-body row g-3">
+        <div class="col-md-4"><label class="form-label">اسم الدور</label><input name="name" value="{{ selected.name }}" class="form-control" required {{ 'disabled' if selected.is_super }}></div>
+        <div class="col-md-8"><label class="form-label">الوصف</label><input name="description" value="{{ selected.description or '' }}" class="form-control" {{ 'disabled' if selected.is_super }}></div>
+      </div></div>
+      {% if selected.is_super %}<div class="alert alert-info">دور «مدير النظام» يملك جميع الصلاحيات دائماً ولا يمكن تقييده.</div>{% endif %}
+      <div class="row g-3">{% for group, perms in groups.items() %}
+        <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-header d-flex">{{ group }}
+          {% if not selected.is_super %}<a href="#" class="ms-auto small toggle-group">تحديد الكل</a>{% endif %}</div><div class="card-body">
+          {% for p in perms %}<div class="form-check"><input class="form-check-input" type="checkbox" name="permissions" value="{{ p.code }}" id="p{{ p.id }}"
+            {{ 'checked' if selected.is_super or p.code in owned }} {{ 'disabled' if selected.is_super }}>
+            <label class="form-check-label" for="p{{ p.id }}">{{ p.name }} <small class="text-muted d-block" dir="ltr" style="text-align:right">{{ p.code }}</small></label></div>{% endfor %}
+        </div></div></div>{% endfor %}</div>
+      {% if not selected.is_super %}<div class="mt-3"><button class="btn btn-primary"><i class="bi bi-save"></i> حفظ الصلاحيات</button></div>{% endif %}
+    </form>
+    {% endif %}
+  </div>
+</div>
+<div class="modal fade" id="roleModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><form method="post">{{ csrf() }}
+  <div class="modal-header"><h5 class="modal-title">دور جديد</h5><button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><div class="mb-3"><label class="form-label">رمز الدور (إنجليزي) *</label><input name="code" class="form-control" required pattern="[a-z_]+" maxlength="32"></div>
+    <div class="mb-3"><label class="form-label">اسم الدور *</label><input name="name" class="form-control" required></div>
+    <div><label class="form-label">الوصف</label><input name="description" class="form-control"></div></div>
+  <div class="modal-footer"><button class="btn btn-primary">إنشاء</button></div></form></div></div></div>
+{% endblock %}
+{% block scripts %}<script>
+document.querySelectorAll(".toggle-group").forEach((a) => a.addEventListener("click", (e) => {
+  e.preventDefault(); const boxes = a.closest(".card").querySelectorAll("input[type=checkbox]");
+  const all = [...boxes].every((b) => b.checked); boxes.forEach((b) => (b.checked = !all));
+}));
+</script>{% endblock %}

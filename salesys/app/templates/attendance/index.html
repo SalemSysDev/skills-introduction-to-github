@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf, att_badge with context %}
+{% block title %}الحضور والغياب{% endblock %}
+{% block content %}
+<div class="card mb-3"><div class="card-body d-flex flex-wrap gap-2 align-items-end">
+  <form class="d-flex gap-2 align-items-end" method="get">
+    <div><label class="form-label small mb-1">التاريخ</label><input type="date" name="date" value="{{ day }}" max="{{ today }}" class="form-control form-control-sm"></div>
+    <button class="btn btn-sm btn-primary">عرض</button>
+  </form>
+  {% if not is_workday %}<span class="badge badge-soft-warning p-2">هذا اليوم عطلة أسبوعية</span>{% endif %}
+  <div class="d-flex gap-3 ms-auto small flex-wrap">
+    {% for k, v in ATTENDANCE_STATUSES.items() %}<span>{{ att_badge(k) }} {{ counts.get(k, 0) }}</span>{% endfor %}
+    <span class="badge badge-soft-secondary">لم يُسجل {{ employees|length - records|length }}</span>
+  </div>
+  {% if current_user.has_perm('attendance.manage') and is_workday %}
+  <form method="post" action="{{ url_for('attendance.mark_absent') }}" data-confirm="تسجيل «غياب بدون عذر» لكل موظف نشط لم يُسجّل له أي سجل في {{ day }}؟" data-confirm-class="btn-warning">
+    {{ csrf() }}<input type="hidden" name="date" value="{{ day }}"><button class="btn btn-sm btn-outline-warning"><i class="bi bi-person-x"></i> تسجيل غياب من لم يحضر</button></form>
+  {% endif %}
+</div></div>
+<div class="card">
+  <div class="card-header d-flex align-items-center">سجل يوم {{ day }}
+    <input class="form-control form-control-sm w-auto ms-auto" placeholder="بحث سريع" data-table-filter="#attTable"></div>
+  <div class="table-responsive"><table class="table table-app table-hover table-sortable" id="attTable">
+    <thead><tr><th>الرقم</th><th>الموظف</th><th>الحالة</th><th>الدخول</th><th>الخروج</th><th>التأخير</th><th>المصدر</th><th class="no-sort"></th></tr></thead>
+    <tbody>{% for e in employees %}{% set r = records.get(e.id) %}
+      <tr><td>{{ e.emp_no }}</td><td><a href="{{ url_for('attendance.monthly', emp_id=e.id) }}">{{ e.full_name }}</a>{% if e.status != 'active' %} <small class="text-muted">({{ e.status_label }})</small>{% endif %}</td>
+        <td>{{ att_badge(r.status) if r else '<span class="badge bg-light text-muted">لم يُسجل</span>'|safe }}</td>
+        <td>{{ r.check_in|dt('%H:%M') if r else '—' }}</td><td>{{ r.check_out|dt('%H:%M') if r else '—' }}</td>
+        <td data-sort="{{ r.late_minutes if r else 0 }}">{{ r.late_minutes|minutes if r and r.late_minutes else '—' }}</td>
+        <td class="small text-muted">{{ ('ذاتي' if r.source == 'self' else 'يدوي') if r else '' }}{% if r and r.history %} • <a href="{{ url_for('attendance.history', att_id=r.id) }}">معدّل ({{ r.history|length }})</a>{% endif %}</td>
+        <td class="text-end">{% if current_user.has_perm('attendance.manage') %}
+          <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#attModal" data-title="{{ 'تعديل' if r else 'تسجيل' }} حضور: {{ e.full_name }}"
+            data-fill='{{ {"employee_id": e.id, "work_date": day.isoformat(), "status": r.status if r else "present", "check_in": r.check_in.strftime("%H:%M") if r and r.check_in else "", "check_out": r.check_out.strftime("%H:%M") if r and r.check_out else "", "notes": (r.notes or "") if r else "", "is_edit": 1 if r else 0}|tojson|forceescape }}'>
+            <i class="bi bi-{{ 'pencil' if r else 'plus-lg' }}"></i></button>{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+</div>
+{% if current_user.has_perm('attendance.manage') %}
+<div class="modal fade" id="attModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('attendance.save') }}">{{ csrf() }}
+    <input type="hidden" name="employee_id"><input type="hidden" name="work_date"><input type="hidden" name="is_edit">
+    <div class="modal-header"><h5 class="modal-title">سجل حضور</h5><button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><div class="row g-3">
+      <div class="col-12"><label class="form-label">الحالة</label><select name="status" class="form-select" id="attStatus">
+        {% for k, v in ATTENDANCE_STATUSES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+        <small class="text-muted">حالة «متأخر» تُحدد تلقائياً من وقت الحضور وفترة السماح ({{ settings('late_grace_minutes') }} دقيقة).</small></div>
+      <div class="col-6 att-times"><label class="form-label">وقت الحضور</label><input type="time" name="check_in" class="form-control"></div>
+      <div class="col-6 att-times"><label class="form-label">وقت الانصراف</label><input type="time" name="check_out" class="form-control"></div>
+      <div class="col-12"><label class="form-label">ملاحظات</label><input name="notes" class="form-control" maxlength="255"></div>
+      <div class="col-12" id="reasonWrap"><label class="form-label">سبب التعديل * <small class="text-muted">(يُحفظ في سجل التعديلات)</small></label><input name="reason" class="form-control" maxlength="255"></div>
+    </div></div>
+    <div class="modal-footer"><button class="btn btn-primary">حفظ</button></div>
+  </form></div></div></div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const m = document.getElementById("attModal"), st = document.getElementById("attStatus");
+  const sync = () => m.querySelectorAll(".att-times").forEach((el) => el.classList.toggle("d-none", !["present", "late"].includes(st.value)));
+  st.addEventListener("change", sync);
+  m.addEventListener("shown.bs.modal", () => {
+    sync();
+    const edit = m.querySelector('[name="is_edit"]').value === "1";
+    document.getElementById("reasonWrap").classList.toggle("d-none", !edit);
+    m.querySelector('[name="reason"]').required = edit;
+  });
+});
+</script>
+{% endif %}
+{% endblock %}
